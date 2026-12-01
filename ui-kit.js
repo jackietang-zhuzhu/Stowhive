@@ -36,6 +36,7 @@
     tack: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 14v7"/>',
     pin: '<path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    leaf: '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15z"/><path d="M5 19c3-5 6-8 10-10"/>',
     flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4 0-6 1-9z"/>',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
@@ -66,10 +67,14 @@
 
   // Empty-state illustration: hive cell + icon + a small bee
   var BEE = '<g transform="translate(70 12) rotate(12)"><ellipse cx="-5" cy="-7" rx="6" ry="4" fill="#fff" stroke="currentColor" stroke-width="1.4" opacity=".9"/><ellipse cx="5" cy="-7" rx="6" ry="4" fill="#fff" stroke="currentColor" stroke-width="1.4" opacity=".9"/><ellipse cx="0" cy="0" rx="8" ry="6" fill="#f5b83d" stroke="currentColor" stroke-width="1.4"/><path d="M-2 -5v10M3 -5v10" stroke="currentColor" stroke-width="2"/></g>';
+  // The little companion in empty states follows the theme: bee (light), leaf (forest), moon (dark).
+  var LEAF = '<g transform="translate(64 6) rotate(18)" style="color:var(--primary)"><path d="M0 18C0 7 7 0 18 0c0 11-7 18-18 18z" fill="var(--primary-mid)" stroke="currentColor" stroke-width="1.4"/><path d="M0 18L12 6" stroke="currentColor" stroke-width="1.2" fill="none"/></g>';
+  var MOON = '<g transform="translate(64 6)" style="color:var(--primary)"><path d="M14 2a9 9 0 1 0 7 13 7.5 7.5 0 0 1-7-13z" fill="var(--primary-mid)" stroke="currentColor" stroke-width="1.4"/><circle cx="2" cy="6" r="1.1" fill="currentColor"/><circle cx="6" cy="21" r="1" fill="currentColor"/></g>';
   function art(n) {
+    var th = document.documentElement.dataset.theme, acc = th === 'forest' ? LEAF : th === 'dark' ? MOON : BEE;
     return '<svg class="hv-art" viewBox="0 0 90 90" aria-hidden="true"><polygon points="45,12 73,28 73,62 45,78 17,62 17,28" fill="var(--primary-soft)" stroke="var(--primary-mid)" stroke-width="2"/>'
       + '<polygon points="45,22 64,33 64,57 45,68 26,57 26,33" fill="none" stroke="var(--primary-mid)" stroke-width="1.2" stroke-dasharray="3 3"/>'
-      + '<g transform="translate(33 33) scale(1)" style="color:var(--primary)">' + ic(n).replace('class="ic"', 'class="ic" width="24" height="24"') + '</g>' + BEE + '</svg>';
+      + '<g transform="translate(33 33) scale(1)" style="color:var(--primary)">' + ic(n).replace('class="ic"', 'class="ic" width="24" height="24"') + '</g>' + acc + '</svg>';
   }
 
   // Progress ring. pct 0-100, tone '', 'warn', 'over'. centre = HTML text.
@@ -92,38 +97,8 @@
   }
 
   // Pie (filled circle): rows = [{v, k}] palette index, or [{v, color}] for a fixed colour
-  function pie(rows) {
-    var tot = rows.reduce(function (s, r) { return s + r.v; }, 0);
-    if (!tot) return '';
-    var r = 25, c = 2 * Math.PI * r, off = 0, gap = rows.length > 1 ? 0.8 : 0;
-    var seg = rows.map(function (x) {
-      var len = x.v / tot * c, col = x.color || PAL[x.k % PAL.length];
-      var o = '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="50" stroke-dasharray="' + Math.max(0, len - gap).toFixed(2) + ' ' + (c - Math.max(0, len - gap)).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 50 50)"/>';
-      off += len; return o;
-    }).join('');
-    return '<svg class="pie" viewBox="0 0 100 100" aria-hidden="true">' + seg + '</svg>';
-  }
-
   // Heat map: cols = array of weeks, each week = 7 values (0..1 or -1 for none)
-  function heat(weeks) {
-    return '<div class="heat">' + weeks.map(function (w) {
-      return '<div>' + w.map(function (v) { return '<i class="h' + (v < 0 ? 'x' : Math.min(4, Math.ceil(v * 4))) + '"></i>'; }).join('') + '</div>';
-    }).join('') + '</div>';
-  }
-
   // Sparkline for values 1-5 (null = gap)
-  function spark(vals) {
-    var n = vals.length, w = 200, h = 44, pts = [], d = '';
-    vals.forEach(function (v, i) {
-      if (v == null) return;
-      var x = n > 1 ? i / (n - 1) * (w - 8) + 4 : w / 2, y = h - 4 - (v - 1) / 4 * (h - 8);
-      pts.push([x, y]); d += (d && vals[i - 1] != null ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
-    });
-    if (!pts.length) return '';
-    return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
-      + pts.map(function (p) { return '<path d="M' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + 'h0" stroke="var(--primary)" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'; }).join('') + '</svg>';
-  }
-
   // Budget plan pie. rows = [{v: limit, sp: spent, k: palette index | color}].
   // A slice's angle is its limit; the solid colour grows out from the centre as more of it is spent.
   // Slices that went over their limit get a red rim.
@@ -146,253 +121,15 @@
     return '<svg class="pie" viewBox="0 0 100 100" aria-hidden="true">' + out + '</svg>';
   }
 
-  window.SHI = { planPie: planPie, ic: ic, face: face, art: art, ring: ring, donut: donut, pie: pie, heat: heat, spark: spark, pal: PAL };
+  window.SHI = { planPie: planPie, ic: ic, face: face, art: art, ring: ring, donut: donut, pal: PAL };
   document.querySelectorAll('[data-ic]').forEach(function (el) { el.innerHTML = ic(el.getAttribute('data-ic')); });
-})();
-
-/* Bee mouse pointer: desktop only. A small bee follows the mouse, flaps its wings, leans as it moves and flaps faster over things you can click. */
-(function () {
-  'use strict';
-  if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  var SVG = '<svg viewBox="-13 -13 26 26" aria-hidden="true"><g class="bee-b" stroke="#134e4a" stroke-linejoin="round" stroke-linecap="round">'
-    + '<ellipse class="bee-w l" cx="-5" cy="-7" rx="6" ry="4" fill="#fff" stroke-width="1.4" opacity=".92"/>'
-    + '<ellipse class="bee-w r" cx="5" cy="-7" rx="6" ry="4" fill="#fff" stroke-width="1.4" opacity=".92"/>'
-    + '<ellipse cx="0" cy="0" rx="8" ry="6" fill="#f5b83d" stroke-width="1.4"/>'
-    + '<path class="bee-sting" d="M-7.5 2.5L-13.5 5.5" stroke-width="1.8" fill="none"/>'
-    + '<path d="M-2 -5v10M3 -5v10" stroke-width="2" fill="none"/></g></svg>';
-  var HOT = 'a,button,label,summary,select,[data-action],[role="button"],[role="checkbox"],input[type="checkbox"],input[type="radio"],input[type="range"],input[type="date"],input[type="time"],input[type="submit"]';
-  var TXT = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="date"]):not([type="time"]):not([type="submit"]):not([type="button"]),textarea,[contenteditable="true"]';
-  var root = document.documentElement, el = document.createElement('div');
-  el.id = 'bee-cursor'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = SVG;
-  document.body.appendChild(el);
-  // The bee only appears over the vent photo (.rage-pic); everywhere else the normal pointer is used.
-  var x = 0, y = 0, px = 0, lean = 0, raf = 0, on = false;
-  function frame() {
-    raf = 0;
-    var target = Math.max(-22, Math.min(22, (x - px) * 1.2));
-    lean += (target - lean) * 0.25; px = x;
-    el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + (12 + lean).toFixed(1) + 'deg)';
-    if (on && (Math.abs(target) > 0.1 || Math.abs(lean) > 0.2)) raf = requestAnimationFrame(frame);
-  }
-  function go() { if (!raf) raf = requestAnimationFrame(frame); }
-  function setOn(v) {
-    if (v === on) return;
-    on = v;
-    root.classList.toggle('bee-on', v);
-    el.classList.toggle('show', v);
-    if (v) { px = x; lean = 0; go(); }
-    else { el.classList.remove('sting', 'jab', 'down'); }
-  }
-  document.addEventListener('pointermove', function (e) {
-    if (e.pointerType && e.pointerType !== 'mouse') return;
-    x = e.clientX; y = e.clientY;
-    if (on) go();
-  }, { passive: true });
-  document.addEventListener('pointerdown', function (e) {
-    if (e.pointerType && e.pointerType !== 'mouse') { setOn(false); return; }
-    if (on) el.classList.add('down');
-  }, true);
-  document.addEventListener('pointerup', function () { el.classList.remove('down'); }, true);
-  document.addEventListener('mouseover', function (e) {
-    var t = e.target;
-    if (!t || !t.closest) return;
-    x = e.clientX; y = e.clientY;
-    setOn(!!t.closest('.rage-pic'));
-  }, true);
-  root.addEventListener('mouseleave', function () { setOn(false); });
-})();
-
-/* Vent corner: a photo + name pinned in the sidebar. Hover with the bee, click to sting. Saved on this device only. */
-(function () {
-  'use strict';
-  var box = document.getElementById('rage');
-  if (!box) return;
-  var KEY = 'stowhive.rage';
-  var pic = box.querySelector('.rage-pic'), img = box.querySelector('.rage-img'), marks = box.querySelector('.rage-marks');
-  var nameEl = document.getElementById('rage-name'), countEl = document.getElementById('rage-count'), file = document.getElementById('rage-file');
-  var tr = function (s, v) { return window.L ? window.L.t(s, v) : s; };
-  var st = { name: '', img: '', hits: 0 };
-  try { var raw = JSON.parse(localStorage.getItem(KEY) || 'null'); if (raw) st = { name: raw.name || '', img: raw.img || '', hits: raw.hits | 0 }; } catch (e) {}
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* storage full: keep going in memory */ } }
-  // Hurt state: the more it is stung, the more it cries and the more lumps swell up on its head.
-  // Lumps sit along the top outline of the head (the hexagon's upper edges), clear of the eyes.
-  var LUMPS = [[50, 3, 17, -4], [33, 9, 12, 10], [67, 7, 14, -10], [19, 17, 13, -20], [82, 15, 11, 18], [42, 1, 9, 0], [58, 0, 9, 8]];
-  var TEARS = [[0, 1], [1, 2], [2, 3]]; // [level, tears per eye]
-  var lumps = document.createElement('div'); lumps.className = 'rage-lumps'; lumps.setAttribute('aria-hidden', 'true');
-  if (pic.parentNode) pic.parentNode.appendChild(lumps);
-  var hurtKey = '', hurtFirst = true, prevN = 0;
-  // Kawaii face drawn over the photo (eyes on the left and right sides, blush, small mouth). Changes with the sting count.
-  function faceSvg(lv) {
-    var D = '#111827', W = '#fff', P = 'rgba(251,113,133,.75)';
-    var eyeAt = function (cx, inner) { return '<g transform="translate(' + cx + ' 56)">' + inner + '</g>'; };
-    var shine = function (r) { return '<circle cx="' + (-2.6 * r) + '" cy="' + (-2.8 * r) + '" r="' + (2.6 * r) + '" fill="#fff"/><circle cx="' + (2.6 * r) + '" cy="' + (2.6 * r) + '" r="' + (1.3 * r) + '" fill="#fff"/>'; };
-    var eyes, mouth, brows = '';
-    if (lv === 0) {
-      var e0 = '<circle r="7.5" fill="' + D + '" stroke="' + W + '" stroke-width="1.3"/>' + shine(1);
-      eyes = eyeAt(25, e0) + eyeAt(75, e0);
-      mouth = '<path d="M44 80 Q50 85 56 80" fill="none" stroke="' + W + '" stroke-width="1.8" stroke-linecap="round"/>';
-    } else if (lv === 1) {
-      var e1 = '<circle r="9" fill="#7dd3fc" stroke="' + W + '" stroke-width="1.3"/><circle cy="-1.4" r="7.6" fill="' + D + '"/>' + shine(1.15);
-      eyes = eyeAt(25, e1) + eyeAt(75, e1);
-      brows = '<path d="M14 42 L31 36 M69 36 L86 42" stroke="' + W + '" stroke-width="2" stroke-linecap="round" fill="none"/>';
-      mouth = '<path d="M43 83 Q46.5 78 50 83 T57 83" fill="none" stroke="' + W + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
-    } else if (lv === 2) {
-      var chev = function (s) { var p = (-6 * s) + ',-7 ' + (5 * s) + ',0 ' + (-6 * s) + ',7'; return '<polyline points="' + p + '" fill="none" stroke="' + D + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="' + p + '" fill="none" stroke="' + W + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'; };
-      eyes = eyeAt(25, chev(1)) + eyeAt(75, chev(-1));
-      brows = '<path d="M14 40 L31 34 M69 34 L86 40" stroke="' + W + '" stroke-width="2" stroke-linecap="round" fill="none"/>';
-      mouth = '<path d="M43 85 Q50 77 57 85" fill="none" stroke="' + W + '" stroke-width="2" stroke-linecap="round"/>';
-    } else {
-      var sw = '<path d="M8 0 A8 8 0 1 1 -8 0 A6 6 0 1 1 4 0 A3 3 0 1 1 -2 0" fill="none" stroke="' + D + '" stroke-width="4.4" stroke-linecap="round"/><path d="M8 0 A8 8 0 1 1 -8 0 A6 6 0 1 1 4 0 A3 3 0 1 1 -2 0" fill="none" stroke="' + W + '" stroke-width="2" stroke-linecap="round"/>';
-      eyes = eyeAt(25, sw) + eyeAt(75, sw);
-      brows = '<path d="M14 40 L31 34 M69 34 L86 40" stroke="' + W + '" stroke-width="2" stroke-linecap="round" fill="none"/>';
-      mouth = '<ellipse cx="50" cy="84" rx="6" ry="7.5" fill="' + D + '" stroke="' + W + '" stroke-width="1.5"/><ellipse cx="50" cy="88" rx="3.4" ry="2.6" fill="#fb7185"/>';
-    }
-    var blush = '<ellipse cx="14" cy="70" rx="7" ry="4.5" fill="' + P + '"/><ellipse cx="86" cy="70" rx="7" ry="4.5" fill="' + P + '"/>';
-    return '<svg class="rage-face" viewBox="0 0 100 116" aria-hidden="true">' + blush + brows + eyes + mouth + '</svg>';
-  }
-  function hurt() {
-    var h = st.hits, on = !!st.img;
-    var n = on ? Math.min(LUMPS.length, Math.floor(h / 7)) : 0;
-    var lv = !on ? 0 : h >= 80 ? 3 : h >= 30 ? 2 : h >= 10 ? 1 : 0;
-    box.style.setProperty('--swell', on ? Math.min(1, h / 150).toFixed(3) : '0');
-    box.setAttribute('data-hurt', String(lv));
-    var eyes = on, key = n + '|' + lv + '|' + on + '|' + eyes;
-    if (key === hurtKey) return;
-    hurtKey = key;
-    var html = '';
-    if (eyes) html += faceSvg(lv);
-    for (var i = 0; i < n; i++) {
-      var L = LUMPS[i], grow = 1 + Math.min(1, h / 150) * 0.2;
-      html += '<i class="rage-lump' + (!hurtFirst && i >= prevN ? ' new' : '') + '" style="left:' + L[0] + '%;top:' + L[1] + '%;width:' + (L[2] * grow).toFixed(1) + '%;rotate:' + L[3] + 'deg"></i>';
-    }
-    if (lv > 0) {
-      var per = TEARS[lv - 1][1];
-      [25, 75].forEach(function (ex) {
-        for (var t = 0; t < per; t++) {
-          html += '<b class="rage-tear" style="left:' + ex + '%;animation-duration:' + (2.4 - lv * 0.55).toFixed(2) + 's;animation-delay:' + (-(t * (2.4 - lv * 0.55)) / per - (ex > 50 ? 0.4 : 0)).toFixed(2) + 's"></b>';
-        }
-      });
-    }
-    lumps.innerHTML = html;
-    prevN = n; hurtFirst = false;
-  }
-  function paint() {
-    nameEl.value = st.name;
-    if (st.img) { img.src = st.img; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
-    pic.classList.toggle('has-img', !!st.img);
-    pic.title = st.img ? '' : tr('Tap to add a photo');
-    countEl.textContent = st.hits === 1 ? tr('Stung 1 time') : tr('Stung {n} times', { n: st.hits });
-    hurt();
-  }
-  function bee() { return document.getElementById('bee-cursor'); }
-  function restart(el, cls, ms) {
-    el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
-    setTimeout(function () { el.classList.remove(cls); }, ms);
-  }
-
-  // Resize the picked photo to a small cover-cropped JPEG so it stays light in storage
-  function loadPhoto(f) {
-    if (!f || !/^image\//.test(f.type)) return;
-    var fr = new FileReader();
-    fr.onload = function () {
-      var im = new Image();
-      im.onload = function () {
-        var W = 180, H = 208, c = document.createElement('canvas'); c.width = W; c.height = H;
-        var k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k;
-        var ctx = c.getContext('2d'); ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
-        st.img = c.toDataURL('image/jpeg', 0.85); save(); paint();
-      };
-      im.src = fr.result;
-    };
-    fr.readAsDataURL(f);
-  }
-
-  var BEE = '<svg viewBox="-13 -13 26 26" aria-hidden="true"><g stroke="#134e4a" stroke-linejoin="round" stroke-linecap="round">'
-    + '<ellipse class="bee-w l" cx="-5" cy="-7" rx="6" ry="4" fill="#fff" stroke-width="1.4" opacity=".92"/>'
-    + '<ellipse class="bee-w r" cx="5" cy="-7" rx="6" ry="4" fill="#fff" stroke-width="1.4" opacity=".92"/>'
-    + '<ellipse cx="0" cy="0" rx="8" ry="6" fill="#f5b83d" stroke-width="1.4"/>'
-    + '<path class="bee-sting" d="M-7.5 2.5L-13.5 5.5" stroke-width="1.8" fill="none"/>'
-    + '<path d="M-2 -5v10M3 -5v10" stroke-width="2" fill="none"/></g></svg>';
-  var FLY = 520; // ms the bee needs to reach the photo on touch screens
-  // Touch screens have no mouse bee: a bee flies in from the side, stings, and leaves
-  function fly(px, py) {
-    var f = document.createElement('div'); f.className = 'rage-fly'; f.innerHTML = BEE; document.body.appendChild(f);
-    var side = Math.random() < 0.5 ? -1 : 1, sx = px + side * (130 + Math.random() * 60), sy = py - 150 - Math.random() * 60;
-    var T = function (x, y, r, s) { return 'translate(' + x + 'px,' + y + 'px) rotate(' + r + 'deg) scale(' + s + ')'; };
-    var an = f.animate([
-      { transform: T(sx, sy, 20, 1), opacity: 0, offset: 0 },
-      { transform: T(sx + (px - sx) * 0.3, sy + (py - sy) * 0.3 - 20, 5, 1), opacity: 1, offset: 0.15 },
-      { transform: T(px, py, 12, 1.3), opacity: 1, offset: 0.58 },
-      { transform: T(px, py, -12, 1.5), opacity: 1, offset: 0.66 },
-      { transform: T(px + side * 10, py, 12, 1.25), opacity: 1, offset: 0.8 },
-      { transform: T(px - side * 20, py - 140, 20, 1), opacity: 0, offset: 1 }
-    ], { duration: 950, easing: 'ease-in-out' });
-    an.onfinish = function () { if (f.parentNode) f.parentNode.removeChild(f); };
-  }
-  var mouse = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)');
-
-  function sting(e) {
-    if (!st.img) { file.click(); return; }
-    var r = pic.getBoundingClientRect(), x, y;
-    if (e && e.detail > 0) { x = e.clientX - r.left; y = e.clientY - r.top; }
-    else { x = r.width * (0.3 + Math.random() * 0.4); y = r.height * (0.3 + Math.random() * 0.4); } // keyboard press
-    var vx = r.left + x, vy = r.top + y;
-    if (mouse && mouse.matches) impact(x, y);
-    else { fly(vx, vy); setTimeout(function () { impact(x, y); }, FLY); }
-  }
-
-  function impact(x, y) {
-    var r = pic.getBoundingClientRect(), br = box.getBoundingClientRect();
-    restart(pic.parentNode || pic, 'jolt', 440); // the whole head (photo, face, lumps) bounces together
-    var b = bee(); if (b) restart(b, 'jab', 280);
-    // red bump where the stinger landed (keep at most 8 on screen)
-    var bump = document.createElement('i'), sz = 14 + Math.random() * 8;
-    bump.className = 'rage-bump'; bump.style.cssText = 'left:' + (x - 3) + 'px;top:' + (y - 3) + 'px;width:' + sz + 'px;height:' + sz + 'px';
-    marks.appendChild(bump);
-    while (marks.children.length > 8) marks.removeChild(marks.firstChild);
-    setTimeout(function () { if (bump.parentNode) bump.parentNode.removeChild(bump); }, 2500);
-    // floating "-1"
-    var pop = document.createElement('span');
-    pop.className = 'rage-pop'; pop.textContent = Math.random() < 0.25 ? tr('Ouch!') : '-1';
-    pop.style.left = (r.left - br.left + x - 8) + 'px'; pop.style.top = (r.top - br.top + y - 14) + 'px';
-    box.appendChild(pop);
-    setTimeout(function () { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 950);
-    st.hits++; save(); paint();
-  }
-
-  box.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-rage]');
-    if (!t) return;
-    var a = t.getAttribute('data-rage');
-    if (a === 'hit') sting(e);
-    else if (a === 'photo') file.click();
-    else if (a === 'reset') { st.hits = 0; save(); paint(); }
-  });
-  file.addEventListener('change', function () { loadPhoto(file.files && file.files[0]); file.value = ''; });
-  nameEl.addEventListener('input', function () { st.name = nameEl.value; save(); });
-  nameEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') nameEl.blur(); });
-
-  // The bee shows its stinger while it hovers the photo
-  pic.addEventListener('pointerenter', function (e) { var b = bee(); if (b && st.img && (!e.pointerType || e.pointerType === 'mouse')) b.classList.add('sting'); });
-  pic.addEventListener('pointerleave', function () { var b = bee(); if (b) b.classList.remove('sting'); });
-
-  var wide = window.matchMedia('(min-width: 900px)'), nav = document.querySelector('.bottom-nav'), home = document.getElementById('view-home');
-  function place() {
-    if (wide.matches) { if (nav && box.parentNode !== nav) nav.insertBefore(box, nav.querySelector('.side-acct')); }
-    else if (home && box.parentNode !== home) home.appendChild(box); // phones: below the day's work, not above it
-  }
-  place();
-  if (wide.addEventListener) wide.addEventListener('change', place); else if (wide.addListener) wide.addListener(place);
-
-  if (window.L && window.L.onChange) window.L.onChange(paint);
-  paint();
 })();
 
 /* Smooth light/dark and language switch: theme grows as a circle, language rolls the words up like a counter. Runs before app.js handles the click. */
 (function () {
   'use strict';
   var busy = false, reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var WORD = /[A-Za-z\u3400-\u9fff]/, SKIP = 'script,style,noscript,textarea,select,option,svg,.lang-btn,#splash,#bee-cursor';
+  var WORD = /[A-Za-z\u3400-\u9fff]/, SKIP = 'script,style,noscript,textarea,select,option,svg,.lang-btn,#splash';
   // Wrap every visible piece of text in a plain inline span, so it can slide without changing the layout
   // (position: relative + top works on inline text; transform would not). y = 0 at the top of the screen, 1 at the bottom.
   function wrapWords() {

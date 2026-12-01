@@ -6,8 +6,10 @@
   <meta name="theme-color" content="#115e59">
   <title>Stowhive</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22%20width=%22512%22%20height=%22512%22%3E%3Crect%20width=%22100%22%20height=%22100%22%20rx=%2222%22%20fill=%22%230f766e%22/%3E%3Cg%20transform=%22translate(50%2050)%20scale(1.12)%20translate(-50%20-50)%22%20stroke=%22%23fff%22%20stroke-width=%223.5%22%20stroke-linejoin=%22round%22%3E%3Cpolygon%20fill=%22rgba(255,255,255,0.35)%22%20points=%2232.68,40%2050,50%2050,70%2032.68,80%2015.36,70%2015.36,50%22/%3E%3Cpolygon%20fill=%22rgba(255,255,255,0.35)%22%20points=%2267.32,40%2084.64,50%2084.64,70%2067.32,80%2050,70%2050,50%22/%3E%3Cpolygon%20fill=%22%23fff%22%20points=%2250,10%2067.32,20%2067.32,40%2050,50%2032.68,40%2032.68,20%22/%3E%3C/g%3E%3Cg%20transform=%22translate(50%2050)%20scale(1.12)%20translate(-50%20-50)%22%3E%3Cpath%20d=%22M41%2030%20L47%2036%20L59%2023%22%20fill=%22none%22%20stroke=%22%230f766e%22%20stroke-width=%225%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E">
-  <script>try{var t=localStorage.getItem('stowhive.theme');document.documentElement.dataset.theme=(t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){}</script>
+  <script>try{var la=+localStorage.getItem('stowhive.lastActive')||0;if(sessionStorage.getItem('stowhive.alive')||(la&&Date.now()-la<30*60*1000))document.documentElement.classList.add('resume')}catch(e){}</script>
+  <script>try{var t=localStorage.getItem('stowhive.theme');document.documentElement.dataset.theme=(t==='forest'||t==='dark'||t==='light')?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="hive.css">
 </head>
 <body>
   <!-- Splash screen (removed by app.js; CSS also hides it after a few seconds as a safety net) -->
@@ -36,6 +38,8 @@
           </svg>Stowhive</h1>
         <div class="top-right">
           <span id="today-label"></span>
+          <button type="button" class="help-btn" data-action="search" data-i18n-aria="Search" aria-label="Search" data-i18n-title="Search" title="Search"><span data-ic="search"></span></button>
+          <button type="button" class="help-btn" data-action="show-intro" data-i18n-aria="Show guide" aria-label="Show guide" data-i18n-title="Show guide" title="Show guide">?</button>
           <button type="button" class="help-btn lang-btn" data-action="toggle-lang" data-i18n-aria="Language" aria-label="Language" title="Language / 语言"></button>
           <button type="button" class="help-btn" data-action="toggle-theme" data-i18n-aria="Toggle dark mode" aria-label="Toggle dark mode"><span data-ic="moon"></span></button>
           <button type="button" class="help-btn" data-action="account" data-i18n-aria="Account and settings" aria-label="Account and settings" data-i18n-title="Account and settings" title="Account and settings"><span data-ic="user"></span></button>
@@ -45,10 +49,6 @@
     </header>
 
     <main>
-      <div id="today-tabs" class="subtabs today-tabs" style="display:none">
-        <button type="button" class="subtab active" data-action="tab" data-tab="home" data-i18n="Home">Home</button>
-        <button type="button" class="subtab" data-action="tab" data-tab="work" data-i18n="Daily Work">Daily Work</button>
-      </div>
       <!-- Tab 1: Assets -->
       <!-- Tab 0: Home -->
       <section id="view-home" class="view active">
@@ -115,6 +115,9 @@
       <button class="nav-btn" data-action="tab" data-tab="renewals">
         <span class="nav-ico" data-ic="bell"></span><span class="nl" data-i18n="Bills & Dates">Bills &amp; Dates</span>
       </button>
+      <button class="nav-btn nav-more-only" data-action="tab" data-tab="work">
+        <span class="nav-ico" data-ic="briefcase"></span><span class="nl" data-i18n="Daily Work">Daily Work</span>
+      </button>
       <button class="nav-btn nav-more-only" data-action="tab" data-tab="assets">
         <span class="nav-ico" data-ic="box"></span><span class="nl" data-i18n="My Items">My Items</span>
       </button>
@@ -135,7 +138,7 @@
   <div id="modal-root"></div>
   <div id="toast" role="status"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script async id="sb-js" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="lang.js"></script>
   <script src="ui-kit.js"></script>
   <script src="app.js"></script>

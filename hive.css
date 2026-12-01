@@ -1,0 +1,104 @@
+/* ==========================================================================
+   Stowhive honeycomb layer. Loaded after style.css; delete this file (and its
+   <link> in index.html) to go back to the plain look.
+   ========================================================================== */
+
+:root {
+  --honey: #f5b83d;
+  --honey-deep: #e8981a;
+  --hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  --hexbg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66v34' fill='none' stroke='%230f766e' stroke-opacity='.04' stroke-width='1.5'/%3E%3Cpath d='M28 0v34L0 50v34l28 16 28-16V50L28 34' fill='none' stroke='%230f766e' stroke-opacity='.04' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] {
+  --honey: #e0a526;
+  --hexbg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66v34' fill='none' stroke='%23ffffff' stroke-opacity='.03' stroke-width='1.5'/%3E%3Cpath d='M28 0v34L0 50v34l28 16 28-16V50L28 34' fill='none' stroke='%23ffffff' stroke-opacity='.03' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+:root[data-theme="forest"] {
+  --honey: #d9a82e;
+  --hexbg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66v34' fill='none' stroke='%233d6b34' stroke-opacity='.06' stroke-width='1.5'/%3E%3Cpath d='M28 0v34L0 50v34l28 16 28-16V50L28 34' fill='none' stroke='%233d6b34' stroke-opacity='.06' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+
+/* 1. Very faint honeycomb on the main page background only (not sidebar, not cards) */
+#app { background-image: var(--hexbg); background-size: 84px 150px; }
+
+.panel h3::before { background: linear-gradient(145deg, var(--honey), var(--honey-deep)); }
+
+/* 3. Header: bigger cells, and the cards get honey-edged hex corners */
+.top { background-size: 84px 150px, auto; }
+.sum-card { border-image: none; box-shadow: inset 3px 0 0 var(--honey); }
+
+/* 4. Navigation: hexagon marker instead of a bar */
+.nav-btn::after {
+  width: 11px; height: 12px; margin-left: -5.5px; top: 1px; border-radius: 0;
+  clip-path: var(--hex); background: linear-gradient(145deg, var(--honey), var(--honey-deep));
+  transform: scale(0);
+}
+.nav-btn.active::after { transform: scale(1); }
+@media (min-width: 900px) {
+  .nav-btn.active { background: var(--primary-soft); position: relative; }
+  .nav-btn.active::after {
+    display: block; left: auto; right: 14px; top: 50%; margin: -8px 0 0 0;
+    width: 14px; height: 16px; transform: scale(1);
+  }
+}
+
+/* 5. Floating add button becomes a hexagon on phones */
+@media (max-width: 899px) {
+  .fab-wrap { filter: drop-shadow(0 6px 8px var(--primary-glow)); }
+  .fab {
+    width: 62px; height: 68px; border-radius: 0; box-shadow: none;
+    clip-path: var(--hex);
+    background: linear-gradient(145deg, var(--honey), var(--honey-deep)); color: #3a2a05;
+  }
+}
+
+/* 6. 12-month chart: every bar is an elongated hexagon, empty months a small cell */
+.tl-bar {
+  border-radius: 0; max-width: 26px;
+  clip-path: polygon(50% 0, 100% min(7px, 30%), 100% calc(100% - min(7px, 30%)), 50% 100%, 0 calc(100% - min(7px, 30%)), 0 min(7px, 30%));
+}
+.tl-bar:not(.on):not(.ghost) { height: 14px !important; width: 14px; clip-path: var(--hex); }
+.tl-bar.on { background: linear-gradient(180deg, var(--primary), var(--primary-dark)); }
+.tl-col.cur .tl-bar.on { background: linear-gradient(180deg, var(--honey), var(--honey-deep)); }
+.tl-bar.ghost { box-shadow: none; }
+
+/* 7. Calendar days are hexagon cells */
+.cal-day, .cal-day.has-mood { align-items: center; justify-content: center; padding-top: 0; max-height: 64px; }
+.cal-day.has-mood { gap: 0; }
+.cal-day::before {
+  content: ""; position: absolute; top: 50%; left: 50%; z-index: 0; pointer-events: none;
+  height: min(100%, 68px); aspect-ratio: 0.866; transform: translate(-50%, -50%);
+  clip-path: var(--hex); background: transparent; transition: background-color .15s;
+}
+.cal-day > * { position: relative; z-index: 1; }
+.cal-day .cal-dots, .cal-day.has-mood .cal-dots { position: absolute; }
+.cal-day:hover::before { background: var(--primary-faint); }
+.cal-day.has::before { background: var(--primary-soft); }
+.cal-day.today, .cal-day.sel { box-shadow: none; color: #fff; background: transparent; }
+.cal-day.sel::before { background: linear-gradient(145deg, var(--primary), var(--primary-dark)); }
+.cal-day.today:not(.sel)::before { background: linear-gradient(145deg, var(--honey), var(--honey-deep)); }
+.cal-day.today:not(.sel) { color: #3a2a05; }
+.cal-day.today .cal-dot, .cal-day.today .cal-dot.sch { background: #fff !important; }
+.cal-day.today .cal-mood { background: #fff; border-radius: 50%; }
+.cal-dots { bottom: 6px; }
+
+/* 8. Small honeycomb touches */
+.tag.loc, .badge { letter-spacing: .1px; }
+.hb-dots i, .sum-bars span { border-radius: 0; clip-path: var(--hex); }
+.hb-dots i { width: 12px; height: 13px; }
+.dw-card.star { border-color: var(--honey); box-shadow: 0 0 0 1px var(--honey) inset; }
+.sch-check { border-radius: 0; border: 0; background: var(--primary-mid); clip-path: var(--hex); width: 26px; height: 28px; flex-basis: 26px; }
+.sch-check:not([aria-checked="true"]) { background: var(--primary-mid); position: relative; }
+.sch-check:not([aria-checked="true"])::after {
+  content: ""; position: absolute; inset: 2px; clip-path: var(--hex); background: var(--surface);
+}
+.sch-row.done .sch-check, .hb-row.done .sch-check, .dw-card.done .sch-check { background: var(--primary); }
+.td-row .sch-check, .hb-row .sch-check { position: relative; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-day::before { transition: none; }
+}
+
+/* Header icon buttons: center the icon exactly (the span wrapper added baseline space) */
+.help-btn > [data-ic] { display: flex; align-items: center; justify-content: center; line-height: 0; }
+.help-btn .ic { display: block; vertical-align: baseline; }

@@ -63,6 +63,7 @@
         journal: Array.isArray(d.journal) ? d.journal : [],
         notes: Array.isArray(d.notes) ? d.notes : [],
         work: Array.isArray(d.work) ? d.work : [],
+        trash: Array.isArray(d.trash) ? d.trash : [],
         budget: (() => { const b = (d.budget && typeof d.budget === 'object') ? d.budget : {}; const caps = {}; Object.entries(b.caps || {}).forEach(([k, v]) => { if (Number(v) > 0) caps[k] = Number(v); }); return { amount: Math.max(0, Number(b.amount) || 0), updatedAt: b.updatedAt || '', caps, customCats: (Array.isArray(b.customCats) ? b.customCats : []).filter(c => c && /^c_[a-z0-9]+$/.test(c.k) && typeof c.name === 'string' && c.name.trim()).slice(0, 12).map(c => ({ k: c.k, name: c.name.trim().slice(0, 14), ic: typeof c.ic === 'string' ? c.ic.slice(0, 16) : 'tag', ci: Number.isInteger(c.ci) ? c.ci : 7 })), hiddenCats: (Array.isArray(b.hiddenCats) ? b.hiddenCats : []).filter(k => typeof k === 'string' && k !== 'other').slice(0, 20), recurring: (Array.isArray(b.recurring) ? b.recurring : []).filter(r => r && r.id && Number(r.amount) > 0) }; })(),
         custom: {
           assetCats: (d.custom && d.custom.assetCats) || [],
@@ -97,21 +98,23 @@
 
   // Optional pages. Off pages are hidden everywhere; the data is kept. Until the user decides, a page is on only if it already has data.
   const FEAT_KEY = 'stowhive.features';
-  const FEATURES = [['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Daily Budget', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins']];
+  const FEATURES = [['notes', 'doc', 'Notes', 'Quick memos and lists'], ['renewals', 'bell', 'Bills & Dates', 'Subscriptions, IDs, PayLater'], ['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Daily Budget', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins'], ['habits', 'check', 'Habits', 'Daily habits and streaks'], ['diary', 'doc', 'Mood & diary', 'One line about your day']];
+  const TAB_FEATS = ['notes', 'renewals', 'work', 'assets', 'budget']; // features that have their own page and bottom-bar button
   const featStore = () => { try { return JSON.parse(localStorage.getItem(FEAT_KEY)) || {}; } catch (e) { return {}; } };
   const featHas = {
+    notes: () => true,
+    renewals: () => true,
     assets: () => (db.assets || []).length > 0,
     budget: () => !!(db.budget && db.budget.amount > 0) || (db.expenses || []).length > 0,
-    work: () => (db.work || []).length > 0
+    work: () => (db.work || []).length > 0,
+    habits: () => (db.habits || []).length > 0,
+    diary: () => (db.journal || []).length > 0
   };
   const featOn = k => { const v = featStore()[k]; return typeof v === 'boolean' ? v : featHas[k](); };
   function setFeat(k, on) { const st = featStore(); st[k] = !!on; try { localStorage.setItem(FEAT_KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } }
-  const moreHasItems = () => FEATURES.some(f => f[0] !== 'work' && featOn(f[0]));
+  const moreHasItems = () => TAB_FEATS.some(featOn);
   function applyFeatures() {
-    ['assets', 'budget'].forEach(k => $$('.nav-btn[data-tab="' + k + '"]').forEach(b => { b.style.display = ''; }));
-    const wp = $('#today-tabs [data-tab="work"]'), tt = $('#today-tabs');
-    if (wp) wp.style.display = featOn('work') ? '' : 'none';
-    if (tt) { tt.style.setProperty('--n', 2); tt.classList.toggle('one', !featOn('work')); }
+    TAB_FEATS.forEach(k => $$('.nav-btn[data-tab="' + k + '"]').forEach(b => { b.style.display = featOn(k) ? '' : 'none'; }));
   }
   if (scrubOldData(db)) {
     try { Store.save(db); } catch (e) { /* ignore */ }
@@ -276,7 +279,7 @@
   function stampChanges(prev) {
     const now = new Date().toISOString();
     db.deleted = db.deleted || {};
-    ['assets', 'renewals', 'expenses', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work'].forEach(k => {
+    ['assets', 'renewals', 'expenses', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
       const old = new Map((prev[k] || []).map(r => [r.id, r]));
       const strip = r => JSON.stringify({ ...r, updatedAt: undefined });
       db[k].forEach(r => {
@@ -293,7 +296,7 @@
     const out = Store.normalize({});
     const del = { ...(b.deleted || {}) };
     Object.entries(a.deleted || {}).forEach(([id, t]) => { if (!(del[id] > t)) del[id] = t; });
-    ['assets', 'renewals', 'expenses', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work'].forEach(k => {
+    ['assets', 'renewals', 'expenses', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
       const map = new Map();
       const take = r => { const c = map.get(r.id); if (!c || (r.updatedAt || '') > (c.updatedAt || '')) map.set(r.id, r); };
       (a[k] || []).forEach(take);
@@ -336,13 +339,18 @@
     const idx = db[collection].findIndex(x => x.id === id);
     if (idx < 0) return false;
     const rec = db[collection][idx];
-    if (!commit(() => { db[collection] = db[collection].filter(x => x.id !== id); })) return false;
+    if (!commit(() => {
+      db[collection] = db[collection].filter(x => x.id !== id);
+      db.trash = (db.trash || []).filter(t => t.id !== 'tr_' + id);
+      db.trash.push({ id: 'tr_' + id, coll: collection, label, name: recName(collection, rec), at: new Date().toISOString(), rec });
+    })) return false;
     toast(tr('{label} deleted', { label: tr(label) }), {
       actionLabel: tr('Undo'),
       ms: 6000,
       onAction: () => {
         const ok = commit(() => {
           db[collection].splice(Math.min(idx, db[collection].length), 0, rec);
+          db.trash = (db.trash || []).filter(t => t.id !== 'tr_' + id);
         });
         if (ok) { renderAll(); toast(tr('{label} restored', { label: tr(label) })); }
       }
@@ -476,18 +484,6 @@
       const left = todayRows().length;
       a = `<div class="sum-card tap" data-action="day-open" data-date="${t}" role="button" tabindex="0"><div class="sum-label">${esc(tr('What needs doing today'))}</div><div class="sum-big">${left}</div><div class="sum-sub">${esc(left ? tr('{n} to go', { n: left }) : tr('All done today'))}</div></div>`;
       b = dueCard();
-    } else if (tab === 'daily') {
-      // Same data as the Routine page: habits and mood
-      const hs = activeHabits();
-      const top = hs.map(h => ({ h, n: habitStreak(h) })).sort((x, y) => y.n - x.n)[0];
-      const todayList = hs.filter(h => habitSched(h, t));
-      const doneN = todayList.filter(h => habitDone(h, t)).length;
-      a = card(tr('Habit streak'),
-        top && top.n > 0 ? tr('{n} day streak', { n: top.n }) : '-',
-        !hs.length ? tr('No habits yet. Add one below.')
-          : (top.n > 0 ? top.h.name + ' \u00b7 ' : '') + tr('{a}/{b} habits', { a: doneN, b: todayList.length }));
-      const jm = journalOn(t), mv = jm ? Number(jm.mood) : 0;
-      b = `<div class="sum-card"><div class="sum-label">${esc(tr('Mood & diary'))}</div><div class="sum-big small">${mv ? window.SHI.face(mv) + ' ' + esc(tr(moodOf(mv).en)) : '-'}</div><div class="sum-sub">${esc(jm && jm.text ? jm.text : tr('Nothing written yet.'))}</div></div>`;
     } else if (tab === 'work') {
       const n = db.work.length, d = db.work.filter(checkedToday).length;
       const total = db.work.reduce((s, w) => s + checksOn(w, t).length, 0);
@@ -621,10 +617,10 @@
     const cols = months.map((x, i) => {
       const h = idle ? GHOST[i] : (x.n ? 12 + Math.round(x.n / max * 88) : 4);
       return `
-        <button type="button" class="tl-col ${i === 0 ? 'cur' : ''}" data-action="cal-goto" data-month="${x.iso}" title="${esc(x.long)}: ${esc(tr('{n} due', { n: x.n }))}">
+        <button type="button" class="tl-col ${i === 0 ? 'cur' : ''}" data-action="cal-goto" data-month="${x.iso}" data-tip="${esc(x.long)}: ${esc(tr('{n} due', { n: x.n }))}${x.spend ? ' &middot; ' + esc(money(x.spend)) : ''}" aria-label="${esc(x.long)}: ${esc(tr('{n} due', { n: x.n }))}">
           <span class="tl-n">${x.n || ''}</span>
           <span class="tl-track"><span class="tl-bar ${x.n ? 'on' : ''} ${idle ? 'ghost' : ''}" style="height:${h}%"></span></span>
-          <span class="tl-m">${esc(x.label)}</span>
+          <span class="tl-m">${esc(x.label)}</span>${i === 0 ? `<span class="tl-flag">${esc(tr('Today'))}</span>` : ''}
         </button>`;
     }).join('');
     const emptyOverlay = idle ? `
@@ -683,7 +679,7 @@
     const ed = ui.dayEdit || {}, t = todayISO();
     const due = getEvents(iso, iso).filter(e => e.date === iso);
     const daySch = schSorted(schOn(iso));
-    const box = (k, txt, extra) => `<button type="button" class="day-box ${extra || ''}" data-action="day-edit" data-k="${k}">${txt}</button>`;
+    const box = (k, txt, extra) => `<button type="button" class="day-box ${extra || ''}" data-action="day-edit" data-k="${k}">${extra === 'filled' ? '' : IC('plus')}${txt}</button>`;
     const off = (k, label) => `<button type="button" class="link-btn day-off" data-action="day-edit" data-k="${k}" data-off="1">${esc(tr(label))}</button>`;
 
     const rem = iso === t ? todayRows(true) : [];
@@ -732,7 +728,7 @@
           : box('diary', `${sel ? `<span class="j-mood">${window.SHI.face(sel)}</span>` : ''}<span>${esc(cur && cur.text ? cur.text : hint)}</span>`, cur && (sel || cur.text) ? 'filled' : '')}
         </div>`;
 
-    return `<div id="day-modal">${remind}${sch}${dueB}${habits}${diary}</div>`;
+    return `<div id="day-modal">${remind}${sch}${dueB}${featOn('habits') ? habits : ''}${featOn('diary') ? diary : ''}</div>`;
   }
   function openDayModal(iso, edit) {
     ui.dayEdit = Object.assign({}, edit);
@@ -762,7 +758,7 @@
       const iso = toISO(new Date(y, m, d));
       const n = (byDay[iso] || []).length;
       const sn = (schByDay[iso] || []).length;
-      const jm = journalOn(iso), mf = jm && Number(jm.mood) ? window.SHI.face(jm.mood) : '';
+      const jm = featOn('diary') && journalOn(iso), mf = jm && Number(jm.mood) ? window.SHI.face(jm.mood) : '';
       cells += `<button type="button" class="cal-day ${iso === today ? 'today' : ''} ${n || sn ? 'has' : ''} ${mf ? 'has-mood' : ''} ${n ? urgency(daysUntil(iso)) : ''}" data-action="cal-day" data-date="${iso}"><span>${d}</span>${mf ? `<span class="cal-mood">${mf}</span>` : ''}${n || sn ? `<span class="cal-dots">${n ? '<i class="cal-dot"></i>' : ''}${sn ? '<i class="cal-dot sch"></i>' : ''}</span>` : ''}</button>`;
     }
     return `<div id="cal">
@@ -803,12 +799,12 @@
     return `<div class="spend-total"><b>${esc(money(total))}</b><span>${esc(money(total / 12))} ${esc(tr('per month on average'))}</span></div>
       <div class="split"><i class="seg a" style="width:${pS}%"></i><i class="seg c" style="width:${pP}%"></i><i class="seg b" style="width:${pD}%"></i></div>
       <div class="legend">
-        <span><i class="lgdot a"></i>${esc(tr('Subscriptions'))} ${esc(money(subs))} (${pS}%)</span>
-        ${pl ? `<span><i class="lgdot c"></i>${esc(tr('PayLater'))} ${esc(money(pl))} (${pP}%)</span>` : ''}
-        <span><i class="lgdot b"></i>${esc(tr('IDs & Renewals'))} ${esc(money(docs))} (${pD}%)</span>
+        <span><i class="lgdot a"></i><span class="lg-ic">${IC('loop')}</span>${esc(tr('Subscriptions'))} ${esc(money(subs))} (${pS}%)</span>
+        ${pl ? `<span><i class="lgdot c"></i><span class="lg-ic">${IC('card')}</span>${esc(tr('PayLater'))} ${esc(money(pl))} (${pP}%)</span>` : ''}
+        <span><i class="lgdot b"></i><span class="lg-ic">${IC('id')}</span>${esc(tr('IDs & Renewals'))} ${esc(money(docs))} (${pD}%)</span>
       </div>
       <h4>${esc(tr('Biggest costs'))}</h4>
-      ${rows.slice(0, 3).map(x => `<div class="ev-row"><span class="nm">${esc(x.r.title)}</span><b>${esc(money(x.total))}</b></div>`).join('')}`;
+      ${rows.slice(0, 3).map(x => `<div class="ev-row"><span class="nm"><span class="ev-ic">${IC(x.r.type === 'subscription' ? 'loop' : x.r.type === 'paylater' ? 'card' : 'id')}</span>${esc(x.r.title)}</span><b>${esc(money(x.total))}</b></div>`).join('')}`;
   }
 
   function upcomingHtml() {
@@ -1514,7 +1510,7 @@
           <button type="button" class="sch-check" data-action="td-toggle" data-id="${esc(x.id)}" role="checkbox" aria-checked="false" aria-label="${esc(tr('Mark as done'))}"></button>
           <span class="td-main"><b>${esc(x.title)}</b><small>${esc(tr('To-do'))}</small></span>
         </div>`));
-    if (!skipDay) activeHabits().filter(h => habitSched(h, t) && !habitDone(h, t)).forEach(h => out.push(`
+    if (!skipDay && featOn('habits')) activeHabits().filter(h => habitSched(h, t) && !habitDone(h, t)).forEach(h => out.push(`
         <div class="td-row">
           <button type="button" class="sch-check" data-action="hb-toggle" data-id="${esc(h.id)}" role="checkbox" aria-checked="false" aria-label="${esc(h.name)}"></button>
           <span class="td-main"><b>${esc(h.name)}</b><small>${esc(tr('Habit'))}</small></span>
@@ -1522,24 +1518,62 @@
     return out;
   }
 
+  // Bills due soon that are not on the "today" list yet (their reminder window has not started).
+  function upcomingRows(limit) {
+    return db.renewals.filter(r => r.status === 'active' && r.nextDueDate)
+      .map(r => ({ r, d: daysUntil(r.nextDueDate) }))
+      .filter(x => x.d > Number(x.r.remindDaysBefore || 0) && x.d <= 30)
+      .sort((p, q) => p.d - q.d).slice(0, limit)
+      .map(x => `
+        <button type="button" class="td-row td-go" data-action="tab" data-tab="renewals">
+          <span class="td-ic">${IC('bell')}</span>
+          <span class="td-main"><b>${esc(x.r.title)}</b><small>${esc(fmtDate(x.r.nextDueDate))}</small></span>
+          <span class="badge ${urgency(x.d)}">${esc(daysText(x.d))}</span>
+        </button>`);
+  }
+
   function todayPanelHtml() {
-    const rows = todayRows(), MAX = 8;
+    // Wide screens keep this panel short (two columns, three rows each) so Home still fits on one screen.
+    const wide = !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
+    const rows = todayRows(), MAX = wide ? 3 : 8, t = todayISO(), soon = upcomingRows(wide ? 3 : 4);
     return `<section class="panel p-today">
-      <div class="td-head"><h3>${esc(tr('What needs doing today'))}</h3>${rows.length ? `<span class="badge gray">${esc(tr('{n} to go', { n: rows.length }))}</span>` : ''}</div>
-      ${rows.length ? `<div class="td-list">${rows.slice(0, MAX).join('')}</div>
-        ${rows.length > MAX ? `<button type="button" class="link-btn" data-action="day-open" data-date="${t}">${esc(tr('And {n} more', { n: rows.length - MAX }))}</button>` : ''}`
-        : `<p class="panel-note">${esc(tr('All clear. Nothing needs you right now.'))}</p>`}
+      <div class="td-col">
+        <div class="td-head"><h3>${esc(tr('What needs doing today'))}</h3>${rows.length ? `<span class="badge gray">${esc(tr('{n} to go', { n: rows.length }))}</span>` : ''}</div>
+        ${rows.length ? `<div class="td-list">${rows.slice(0, MAX).join('')}</div>
+          ${rows.length > MAX ? `<button type="button" class="link-btn" data-action="day-open" data-date="${t}">${esc(tr('And {n} more', { n: rows.length - MAX }))}</button>` : ''}`
+          : (doneTodayCount() > 0
+            ? `<div class="hex-done ${ui.celebrate ? 'pop' : ''}">${hexCluster()}<div><b>${esc(tr('All done today'))}</b><p class="panel-note">${esc(tr('All clear. Nothing needs you right now.'))}</p></div></div>`
+            : `<p class="panel-note">${esc(tr('All clear. Nothing needs you right now.'))}</p>`)}
+      </div>
+      ${soon.length ? `<div class="td-col td-soon">
+        <div class="td-head"><h3>${esc(tr('Coming up'))}</h3></div>
+        <div class="td-list">${soon.join('')}</div>
+      </div>` : ''}
     </section>`;
+  }
+
+  // Phones: the 12-month bars and spending chart are folded by default; the choice is remembered.
+  const FOLD_KEY = 'stowhive.home.fold';
+  function homeFolded() {
+    try { const v = localStorage.getItem(FOLD_KEY); if (v === '1' || v === '0') return v === '1'; } catch (e) { /* ignore */ }
+    return !(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
   }
 
   function renderHome() {
     if (!ui.calMonth) ui.calMonth = todayISO().slice(0, 8) + '01';
     if (!ui.calInit) { ui.calInit = true; ui.calSel = todayISO(); }
+    const leftN = todayRows().length;
+    ui.celebrate = (ui.prevLeft || 0) > 0 && leftN === 0;
+    ui.prevLeft = leftN;
+    $('#home').classList.toggle('fold-on', homeFolded());
     $('#home').innerHTML = `
+      ${greetingHtml()}
       ${sampleBarHtml()}
       ${startCardHtml()}
+      ${todayPanelHtml()}
       <div class="home-cols">
         <div class="home-col">
+          <button type="button" class="home-fold-bar" data-action="home-fold" aria-expanded="${homeFolded() ? 'false' : 'true'}"><span><b>${esc(tr('Bills and spending, next 12 months'))}</b></span><span class="fold-chev" aria-hidden="true"></span></button>
           <section class="panel p-tl"><h3>${esc(tr('Next 12 months'))}</h3>${timelineHtml()}</section>
           <section class="panel p-sp"><h3>${esc(tr('Spending, next 12 months'))}</h3>${spendHtml()}</section>
         </div>
@@ -1547,7 +1581,7 @@
           <section class="panel p-cal"><h3>${esc(tr('Calendar'))}</h3>${calendarHtml()}</section>
         </div>
       </div>
-      <div id="daily">${activeHabits().length ? `<div class="daily-grid daily-low">${habitReportHtml()}</div>` : ''}</div>`;
+      <div id="daily">${featOn('habits') && activeHabits().length ? `<div class="daily-grid daily-low">${habitReportHtml()}</div>` : ''}</div>`;
   }
 
   /* ------------------------------------------------------------------ */
@@ -1923,7 +1957,7 @@
       optional: true,
       title: locText.title,
       sub: locText.sub,
-      render: x => fInput('Storage location', 'locationText', 'text', x.locationText, `placeholder="${esc(tr(locText.ph))}"`) + safeNote(),
+      render: x => fInput('Storage location', 'locationText', 'text', x.locationText, `placeholder="${esc(tr(locText.ph))}"`) + fInput('Tags (optional, comma separated)', 'tagsText', 'text', x.tagsText) + safeNote(),
       validate: x => sensitiveErr(x, ['locationText'])
     };
 
@@ -1966,6 +2000,7 @@
     const a = id ? db.assets.find(x => x.id === id) : {};
     if (!a) return;
     const data = { ...a };
+    data.tagsText = (a.tags || []).join(', ');
     if (id) {
       data.hasWarranty = a.warrantyExpiry ? 'yes' : 'no';
       data.needsService = (a.maintenanceCycleMonths || a.nextMaintenanceDate) ? 'yes' : 'no';
@@ -2020,6 +2055,7 @@
           price: (d.price === '' || d.price == null) ? '' : Number(d.price),
           warrantyExpiry: d.hasWarranty === 'yes' ? (d.warrantyExpiry || '') : '',
           locationText: (d.locationText || '').trim(),
+          tags: normTags(d.tagsText),
           maintenanceCycleMonths: cycle,
           lastMaintenanceDate: cycle ? (d.lastMaintenanceDate || '') : '',
           nextMaintenanceDate: next,
@@ -2305,7 +2341,8 @@
       sub: 'We will remind you before this date.',
       render: x => fInput(dateLabel, 'nextDueDate', 'date', x.nextDueDate)
         + `<div class="field"><span>${esc(tr('Remind me'))}</span></div>`
-        + tiles('remindDaysBefore', REMIND_TILES, x.remindDaysBefore, 3),
+        + tiles('remindDaysBefore', REMIND_TILES, x.remindDaysBefore, 3)
+        + fInput('Tags (optional, comma separated)', 'tagsText', 'text', x.tagsText),
       validate: x => !x.nextDueDate ? 'Pick a date to continue' : ''
     };
 
@@ -2318,6 +2355,7 @@
     const data = { ...r };
     data.isTrial = r.isTrial ? 'yes' : 'no';
     data.remindDaysBefore = r.remindDaysBefore || 14;
+    data.tagsText = (r.tags || []).join(', ');
 
     openWizard({
       title: id ? 'Edit Renewal' : 'New Renewal',
@@ -2336,6 +2374,7 @@
           ...(d.type === 'paylater' ? { left: Math.max(1, Math.round(Number(d.left)) || 1) } : {}),
           nextDueDate: d.nextDueDate,
           remindDaysBefore: Number(d.remindDaysBefore),
+          tags: normTags(d.tagsText),
           status: r.status || 'active',
           isTrial: d.type === 'subscription' && d.isTrial === 'yes',
           createdAt: r.createdAt || new Date().toISOString()
@@ -2470,6 +2509,7 @@
       journal: clean(p.journal).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date || '')),
       notes: clean(p.notes).filter(x => typeof x.title === 'string' || typeof x.body === 'string'),
       work: clean(p.work).filter(x => typeof x.title === 'string' && x.title),
+      trash: clean(p.trash).filter(x => x.rec && x.coll),
       budget: p.budget,
       custom: { assetCats: strs(p.custom && p.custom.assetCats), hiddenCats: strs(p.custom && p.custom.hiddenCats) }
     });
@@ -2480,13 +2520,17 @@
   const settingsSection = () => `
     <div class="backup settings">
       <h4>${esc(tr('Settings'))}</h4>
-      <p class="card-sub">${esc(tr('Pages you do not need can be turned off. Your data is kept.'))}</p>
+      <p class="card-sub">${esc(tr('Features you do not need can be turned off. Your data is kept.'))}</p>
       ${FEATURES.map(f => `<div class="set-row"><span>${esc(tr(f[2]))}</span><div class="seg"><button type="button" class="${featOn(f[0]) ? 'on' : ''}" data-action="set-feat" data-feat="${f[0]}" data-on="1">${esc(tr('On'))}</button><button type="button" class="${featOn(f[0]) ? '' : 'on'}" data-action="set-feat" data-feat="${f[0]}" data-on="0">${esc(tr('Off'))}</button></div></div>`).join('')}
       <div class="set-row"><span>${esc(tr('Page help'))}</span>
         <div class="seg">
           <button type="button" class="${helpShown() ? 'on' : ''}" data-action="set-help" data-on="1">${esc(tr('Show'))}</button>
           <button type="button" class="${helpShown() ? '' : 'on'}" data-action="set-help" data-on="0">${esc(tr('Hide'))}</button>
         </div></div>
+      <div class="set-row"><span>${esc(tr('Monthly summary'))}</span>
+        <button type="button" class="btn small ghost" data-action="open-summary">${esc(tr('Show'))}</button></div>
+      <div class="set-row"><span>${esc(tr('Trash'))} (${(db.trash || []).length})</span>
+        <button type="button" class="btn small ghost" data-action="open-trash">${esc(tr('Show'))}</button></div>
       <div class="set-row"><span>${esc(tr('Guide'))}</span>
         <button type="button" class="btn small ghost" data-action="show-intro">${esc(tr('Show guide'))}</button></div>
     </div>`;
@@ -2573,6 +2617,10 @@
   const last7 = () => Array.from({ length: 7 }, (_, i) => addDays(todayISO(), i - 6));
   const activeHabits = () => db.habits.filter(h => !h.archived);
 
+  const habitHexes = (h, iso, n) => {
+    const hx = Array.from({ length: 7 }, (_, i) => { const d = addDays(iso, i - 6); return `<i class="hx ${habitDone(h, d) ? 'on' : ''} ${habitSched(h, d) ? '' : 'rest'}"></i>`; }).join('');
+    return `<span class="hb-hexes">${hx}${n ? `<b>${n}</b>` : ''}</span>`;
+  };
   const habitRow = (h, iso, lite) => {
     iso = iso || todayISO();
     const done = habitDone(h, iso);
@@ -2580,7 +2628,7 @@
     return `<div class="hb-row ${done ? 'done' : ''} ${habitSched(h, iso) ? '' : 'rest'}">
       <button type="button" class="sch-check" data-action="hb-toggle" data-id="${esc(h.id)}" data-date="${esc(iso)}" role="checkbox" aria-checked="${done ? 'true' : 'false'}" aria-label="${esc(h.name)}">${done ? '&#10003;' : ''}</button>
       <div class="hb-main"><span class="hb-name">${esc(h.name)}</span>${lite ? '' : `<span class="hb-days" role="group" aria-label="${esc(tr('Repeat'))}">${[1, 2, 3, 4, 5, 6, 0].map(i => `<button type="button" class="hb-day ${!(h.days && h.days.length) || h.days.includes(i) ? 'on' : ''}" data-action="hb-day" data-id="${esc(h.id)}" data-d="${i}">${esc(wdNarrow(i))}</button>`).join('')}</span><span class="hb-dots">${last7().map(d => `<i class="${habitDone(h, d) ? 'on' : habitSched(h, d) ? '' : 'off'}"></i>`).join('')}</span>`}</div>
-      <span class="hb-streak">${n ? IC('flame') + ' ' + esc(tr('{n} day streak', { n })) : ''}</span>
+      <span class="hb-streak" title="${esc(tr('{n} day streak', { n }))}">${habitHexes(h, iso, n)}</span>
       ${lite ? '' : `<button type="button" class="icon-btn" data-action="hb-del" data-id="${esc(h.id)}" aria-label="${esc(tr('Delete'))}">&times;</button>`}
     </div>`;
   };
@@ -2701,11 +2749,13 @@
   /* ------------------------------------------------------------------ */
   const NOTE_COLORS = ['', 'y', 'g', 'b', 'p', 'r'];
   let noteQuery = '';
+  let noteTag = '';
 
   const noteSorted = () => {
     const q = noteQuery.trim().toLowerCase();
     return db.notes
-      .filter(n => !q || (n.title || '').toLowerCase().includes(q) || (n.body || '').toLowerCase().includes(q))
+      .filter(n => !q || (n.title || '').toLowerCase().includes(q) || (n.body || '').toLowerCase().includes(q) || (n.tags || []).some(t => t.toLowerCase().includes(q)))
+      .filter(n => !noteTag || (n.tags || []).includes(noteTag))
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)
         || (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
   };
@@ -2717,6 +2767,7 @@
       <button type="button" class="note-pin ${n.pinned ? 'on' : ''}" data-action="note-pin" data-id="${esc(n.id)}" aria-label="${esc(tr(n.pinned ? 'Unpin' : 'Pin'))}" title="${esc(tr(n.pinned ? 'Unpin' : 'Pin'))}">${IC('tack')}</button>
       <h4>${esc(n.title || tr('Untitled'))}</h4>
       ${n.body ? `<p>${esc(n.body)}</p>` : ''}
+      ${(n.tags || []).length ? `<div class="note-tagline">${n.tags.map(t => `<i>${esc(t)}</i>`).join('')}</div>` : ''}
       <small>${esc(when)}</small></div>`;
   }
 
@@ -2751,6 +2802,7 @@
         <input id="note-search" type="search" placeholder="${esc(tr('Search notes...'))}" value="${esc(noteQuery)}" aria-label="${esc(tr('Search notes...'))}">
         <button type="button" class="btn primary" data-action="note-new">+ ${esc(tr('New note'))}</button>
       </div>
+      ${(() => { const nt = [...new Set(db.notes.flatMap(n => n.tags || []))]; if (noteTag && !nt.includes(noteTag)) noteTag = ''; return nt.length ? `<div class="srch-tags">${nt.map(t => `<button type="button" class="tag-chip ${t === noteTag ? 'on' : ''}" data-action="note-tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''; })()}
       <div id="note-list" class="note-grid"></div></section>`;
     renderNoteList();
   }
@@ -2771,6 +2823,8 @@
     openModal(tr('Note'), `<form id="note-form" class="note-form" autocomplete="off">
         <input name="title" class="note-title" type="text" maxlength="80" placeholder="${esc(tr('Title'))}" value="${esc(ex ? ex.title : preset ? preset.title : '')}" aria-label="${esc(tr('Title'))}">
         <textarea name="body" class="note-body" maxlength="20000" placeholder="${esc(tr('Write something...'))}" aria-label="${esc(tr('Note'))}">${esc(ex ? ex.body : preset ? preset.body : '')}</textarea>
+        <input name="tags" class="note-tags" type="text" maxlength="100" list="tag-suggest" placeholder="${esc(tr('Tags (optional, comma separated)'))}" value="${esc(ex ? (ex.tags || []).join(', ') : '')}" aria-label="${esc(tr('Tags'))}">
+        <datalist id="tag-suggest">${allTags().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
         <div class="note-tools">
           <div class="note-colors" role="group" aria-label="${esc(tr('Colour'))}">${NOTE_COLORS.map(c => `<button type="button" class="nc-dot nc-${c || 'n'} ${st.color === c ? 'on' : ''}" data-nc="${c}" aria-label="${esc(tr('Colour'))}"></button>`).join('')}</div>
           <button type="button" class="btn small ghost" data-np="1">${esc(tr(st.pinned ? 'Pinned' : 'Pin'))}</button>
@@ -2785,15 +2839,15 @@
       let timer = 0;
       const flush = () => {
         clearTimeout(timer);
-        const title = String(f.title.value).trim().slice(0, 80), body = String(f.body.value).slice(0, 20000);
+        const title = String(f.title.value).trim().slice(0, 80), body = String(f.body.value).slice(0, 20000), tags = normTags(f.tags.value);
         if (!title && !body.trim()) return true;
         if (preset && !db.notes.some(n => n.id === st.id) && title === preset.title && body === preset.body) return true; // untouched template: don't save
         if (looksSensitive(title + ' ' + body)) { toast(tr('This looks like an ID or card number. Please remove it to continue')); return false; }
         const cur = db.notes.find(n => n.id === st.id);
-        if (cur && cur.title === title && cur.body === body && !!cur.pinned === st.pinned && (cur.color || '') === st.color) return true;
+        if (cur && cur.title === title && cur.body === body && !!cur.pinned === st.pinned && (cur.color || '') === st.color && JSON.stringify(cur.tags || []) === JSON.stringify(tags)) return true;
         return commit(() => {
-          if (cur) { cur.title = title; cur.body = body; cur.color = st.color; cur.pinned = st.pinned; }
-          else db.notes.push({ id: st.id, title, body, color: st.color, pinned: st.pinned, createdAt: new Date().toISOString() });
+          if (cur) { cur.title = title; cur.body = body; cur.color = st.color; cur.pinned = st.pinned; cur.tags = tags; }
+          else db.notes.push({ id: st.id, title, body, tags, color: st.color, pinned: st.pinned, createdAt: new Date().toISOString() });
         });
       };
       form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(flush, 500); });
@@ -3038,11 +3092,11 @@
     if ($('#exp-modal')) renderExpModal();
   }
 
-  const TAB_ORDER = ['home', 'daily', 'work', 'notes', 'renewals', 'assets', 'budget'];
-  const TODAY_GROUP = ['home', 'work'];
+  const TAB_ORDER = ['home', 'work', 'notes', 'renewals', 'assets', 'budget'];
+  const TODAY_GROUP = ['home'];
   function updateFabLabel() {
     const rl = { subscription: 'Add Subscription', document: 'Add Renewal', paylater: 'Add PayLater' };
-    const fabLabel = { home: 'Add', budget: 'Add', assets: 'Add Item', renewals: rl[ui.renewTab] || 'Add Renewal', daily: 'Add', work: 'Add', notes: 'Add' };
+    const fabLabel = { home: 'Add', budget: 'Add', assets: 'Add Item', renewals: rl[ui.renewTab] || 'Add Renewal', work: 'Add', notes: 'Add' };
     const el = $('#fab .fab-text');
     if (el) el.textContent = tr(fabLabel[ui.tab] || 'Add');
   }
@@ -3050,7 +3104,7 @@
   function switchTab(tab) {
     // Routine used to be its own tab; it is now the lower part of Today, so old links land there.
     if (tab === 'daily') tab = 'home';
-    if (['assets', 'budget', 'work'].includes(tab) && !featOn(tab)) { setFeat(tab, true); applyFeatures(); }
+    if (['notes', 'renewals', 'assets', 'budget', 'work'].includes(tab) && !featOn(tab)) { setFeat(tab, true); applyFeatures(); }
     if (tab !== ui.tab) {
       document.body.dataset.dir = TAB_ORDER.indexOf(tab) < TAB_ORDER.indexOf(ui.tab) ? 'back' : 'fwd';
       document.body.classList.add('tab-anim');
@@ -3062,13 +3116,11 @@
     document.body.dataset.tab = tab;
     $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${tab}`));
     $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === (TODAY_GROUP.includes(tab) ? 'home' : tab)));
-    const tt = $('#today-tabs');
-    if (tt) { tt.style.display = TODAY_GROUP.includes(tab) ? '' : 'none'; $$('.subtab', tt).forEach(b => b.classList.toggle('active', b.dataset.tab === tab)); }
     const moreBtn = $('.nav-more');
     if (moreBtn) moreBtn.classList.toggle('active', ['assets', 'budget'].includes(tab));
     updateFabLabel();
     // Home and Daily Budget already have their own add buttons on the page.
-    $('.fab-wrap').style.display = (tab === 'home' || tab === 'budget' || tab === 'daily' || tab === 'work' || tab === 'notes') ? 'none' : '';
+    $('.fab-wrap').style.display = (tab === 'home' || tab === 'budget' || tab === 'work' || tab === 'notes') ? 'none' : '';
     window.scrollTo({ top: 0 });
   }
 
@@ -3079,7 +3131,7 @@
     tab: el => { closeModal(); switchTab(el.dataset.tab); },
     more: () => {
       if (!moreHasItems()) { handlers['more-settings'](); return; }
-      const items = FEATURES.filter(f => f[0] !== 'work' && featOn(f[0])).map(f => [f[0], f[1], f[2], f[3], 'more-go']);
+      const items = FEATURES.filter(f => TAB_FEATS.includes(f[0]) && featOn(f[0])).map(f => [f[0], f[1], f[2], f[3], 'more-go']);
       items.push(['', 'user', 'Settings', 'Features, language, theme, backup', 'more-settings']);
       openModal('More', `<div class="tiles">${items.map(x => `<button type="button" class="tile ${ui.tab === x[0] ? 'sel' : ''}" data-action="${x[4]}" data-tab="${x[0]}"><span class="ti">${IC(x[1])}</span><span class="tl">${esc(tr(x[2]))}</span><small>${esc(tr(x[3]))}</small></button>`).join('')}</div>`);
     },
@@ -3092,6 +3144,7 @@
       ui.homeDirty = true; // the page behind the sheet is refreshed when the sheet closes
       accTabKey = 'set'; openAccount();
     },
+    'home-fold': () => { try { localStorage.setItem(FOLD_KEY, homeFolded() ? '0' : '1'); } catch (e) { /* ignore */ } renderHome(); },
     'more-go': el => { closeModal(); switchTab(el.dataset.tab); },
     'work-new': () => openWork(),
     'work-edit': el => openWork(el.dataset.id),
@@ -3402,9 +3455,10 @@
     'toggle-lang': () => window.L.toggle(),
     'set-lang': el => { window.L.set(el.dataset.lang); accTabKey = 'set'; openAccount(); },
     'set-theme': el => {
-      const dark = el.dataset.theme === 'dark';
-      try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) { /* ignore */ }
-      applyTheme(dark);
+      const name = THEMES.includes(el.dataset.theme) ? el.dataset.theme : 'light';
+      try { localStorage.setItem(THEME_KEY, name); } catch (e) { /* ignore */ }
+      applyTheme(name);
+      renderAll();
       $$('[data-action="set-theme"]').forEach(b => b.classList.toggle('on', b === el));
     },
     'set-help': el => {
@@ -3413,15 +3467,20 @@
       $$('[data-action="set-help"]').forEach(b => b.classList.toggle('on', b === el));
     },
     'show-intro': () => openIntro(true),
+    search: () => openSearch(),
+    'open-summary': () => { closeModal(); openSummary(); },
+    'open-trash': () => { closeModal(); openTrash(); },
+    'note-tag': el => { noteTag = noteTag === el.dataset.tag ? '' : el.dataset.tag; renderNotes(); },
     account: () => { accTabKey = 'acct'; openAccount(); },
     'acc-tab': el => {
       accTabKey = el.dataset.pane;
       $$('.acc-tabs button, .acc-pane').forEach(n => n.classList.toggle('on', n.dataset.pane === accTabKey));
     },
     'toggle-theme': () => {
-      const dark = !isDark();
-      try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) { /* ignore */ }
-      applyTheme(dark);
+      const name = THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length];
+      try { localStorage.setItem(THEME_KEY, name); } catch (e) { /* ignore */ }
+      applyTheme(name);
+      renderAll();
     },
 
     'close-modal': () => closeModal(),
@@ -3449,6 +3508,7 @@
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
+    if (/^(sch|td|hb)-toggle$/.test(el.dataset.action) && el.getAttribute('aria-checked') === 'false') hexPop(el);
     const fn = handlers[el.dataset.action];
     if (fn) fn(el, e);
   });
@@ -3489,7 +3549,7 @@
     },
     {
       title: 'Start from Home',
-      text: 'Home gathers everything that needs you today: bills coming due, your to-dos and habits. Tick them off as you go.',
+      text: 'Home gathers everything that needs you today: bills coming due and your schedule. Tick them off as you go.',
       art: `
         <div class="mock-card" style="--i:0">
           <div class="mc-row"><div><b>Netflix</b><div class="mc-sub">${esc(tr('Bill'))}</div></div><span class="badge red">${esc(tr('{n}d left', { n: 2 }))}</span></div>
@@ -3503,7 +3563,7 @@
     },
     {
       title: 'Build your day',
-      text: 'Use Routine. Tick off habits, keep a to-do list, and write one line about your mood.',
+      text: 'Tap any day in the calendar to plan it. Habits and a mood diary are there too: turn them on in Settings.',
       art: `
         <div class="mock-card" style="--i:0">
           <div class="mc-row"><div><b>${esc(tr('Drink water'))}</b><div class="mc-sub">${esc(tr('Habits'))}</div></div><span class="badge green">${esc(tr('{n} day streak', { n: 5 }))}</span></div>
@@ -3561,6 +3621,11 @@
         </div>`
     },
     {
+      title: 'Choose your pages',
+      text: 'Tap to pick the pages you want. Anything you skip stays hidden, and you can switch pages on or off any time in Settings.',
+      art: `<div class="pill-row pick-row" style="--i:0">${FEATURES.map(f => `<button type="button" class="pill pick ${featOn(f[0]) ? 'solid' : ''}" data-in="feat" data-feat="${f[0]}" aria-pressed="${featOn(f[0])}">${IC(f[1])} ${esc(tr(f[2]))}</button>`).join('')}</div>`
+    },
+    {
       title: 'Your data, on every device',
       text: 'Saved in this browser first. Tap the profile button to sign in and sync, or export a backup. Never store ID numbers or photos. Tap ? to see this guide again.',
       art: `
@@ -3575,6 +3640,8 @@
   function runSplash(done) {
     const el = $('#splash');
     if (!el) { done(); return; }
+    // Resume: the app was open a moment ago (same tab session, or used in the last 30 min), go straight in.
+    if (document.documentElement.classList.contains('resume') && introSeen()) { el.remove(); done(); return; }
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const firstVisit = !introSeen();
     let finished = false;
@@ -3586,7 +3653,7 @@
       done();
     };
     el.addEventListener('click', end); // tap to skip
-    setTimeout(end, reduce ? 1000 : (firstVisit ? 3500 : 2500));
+    setTimeout(end, reduce ? 600 : (firstVisit ? 2600 : 1800));
   }
 
   function openIntro(manual) {
@@ -3642,6 +3709,7 @@
     function close() {
       document.removeEventListener('keydown', onKey);
       markIntroSeen();
+      if (ui.homeDirty) { ui.homeDirty = false; try { renderHome(); } catch (e) { /* ignore */ } }
       root.classList.add('closing');
       document.body.classList.remove('modal-open');
       setTimeout(() => root.remove(), 300);
@@ -3670,6 +3738,11 @@
       else if (act === 'back') show(idx - 1);
       else if (act === 'next') { if (idx === last) close(); else show(idx + 1); }
       else if (act === 'go') show(Number(b.dataset.i));
+      else if (act === 'feat') {
+        const k = b.dataset.feat, on = !featOn(k);
+        setFeat(k, on); applyFeatures(); ui.homeDirty = true;
+        b.classList.toggle('solid', on); b.setAttribute('aria-pressed', String(on));
+      }
     });
 
     // Swipe left / right on touch screens
@@ -3711,13 +3784,50 @@
   /* Theme (light / dark)                                                */
   /* ------------------------------------------------------------------ */
   const THEME_KEY = 'stowhive.theme';
-  const isDark = () => document.documentElement.dataset.theme === 'dark';
-  function applyTheme(dark) {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const THEMES = ['light', 'forest', 'dark'];
+  const curTheme = () => { const t = document.documentElement.dataset.theme; return THEMES.includes(t) ? t : 'light'; };
+  // The button shows what a tap switches to: light -> forest -> dark -> light.
+  const THEME_NEXT = { light: ['leaf', 'Forest mode'], forest: ['moon', 'Dark mode'], dark: ['sun', 'Light mode'] };
+  const THEME_COLOR = { light: '#115e59', forest: '#2f5d3a', dark: '#0b3f3b' };
+  // Tab icon and home-screen icon follow the theme (the hexagon logo, tinted).
+  const FAV_BG = { light: '#0f766e', forest: '#2f6b3a', dark: '#115e59' };
+  function favHref(bg) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512"><rect width="100" height="100" rx="22" fill="' + bg + '"/>'
+      + '<g transform="translate(50 50) scale(1.12) translate(-50 -50)" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">'
+      + '<polygon fill="rgba(255,255,255,0.35)" points="32.68,40 50,50 50,70 32.68,80 15.36,70 15.36,50"/>'
+      + '<polygon fill="rgba(255,255,255,0.35)" points="67.32,40 84.64,50 84.64,70 67.32,80 50,70 50,50"/>'
+      + '<polygon fill="#fff" points="50,10 67.32,20 67.32,40 50,50 32.68,40 32.68,20"/></g>'
+      + '<g transform="translate(50 50) scale(1.12) translate(-50 -50)"><path d="M41 30 L47 36 L59 23" fill="none" stroke="' + bg + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+  function setThemeIcons(name) {
+    try {
+      const href = favHref(FAV_BG[name] || FAV_BG.light);
+      const ic = document.querySelector('link[rel="icon"]');
+      if (ic) ic.href = href;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = cv.height = 180;
+          cv.getContext('2d').drawImage(img, 0, 0, 180, 180);
+          let at = document.querySelector('link[rel="apple-touch-icon"]');
+          if (!at) { at = document.createElement('link'); at.rel = 'apple-touch-icon'; document.head.appendChild(at); }
+          at.href = cv.toDataURL('image/png');
+        } catch (e) { /* ignore */ }
+      };
+      img.src = href;
+    } catch (e) { /* ignore */ }
+  }
+  function applyTheme(name) {
+    if (!THEMES.includes(name)) name = 'light';
+    document.documentElement.dataset.theme = name;
     const b = $('[data-action="toggle-theme"]');
-    if (b) { b.innerHTML = IC(dark ? 'sun' : 'moon'); b.title = tr(dark ? 'Light mode' : 'Dark mode'); }
+    const nx = THEME_NEXT[name];
+    if (b) { b.innerHTML = IC(nx[0]); b.title = tr(nx[1]); }
     const m = $('meta[name="theme-color"]');
-    if (m) m.content = dark ? '#0b3f3b' : '#115e59';
+    if (m) m.content = THEME_COLOR[name];
+    setThemeIcons(name);
   }
 
   /* ------------------------------------------------------------------ */
@@ -3937,6 +4047,203 @@
   /* ------------------------------------------------------------------ */
   /* Start                                                               */
   /* ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------ */
+  /* Tags, trash, search, summary, greeting and hexagon touches          */
+  /* ------------------------------------------------------------------ */
+  const normTags = s => [...new Set(String(s || '').split(/[,\uff0c\n#]+/).map(x => x.trim().slice(0, 20)).filter(Boolean))].slice(0, 8);
+  function allTags() {
+    const m = new Map();
+    ['notes', 'assets', 'renewals'].forEach(c => db[c].forEach(r => (r.tags || []).forEach(t => m.set(t, (m.get(t) || 0) + 1))));
+    return [...m.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(x => x[0]);
+  }
+
+  // Trash: deleted records wait here for 30 days (they sync like any other data).
+  const TRASH_DAYS = 30;
+  const TRASH_KIND = { assets: 'Item', renewals: 'Bill or date', expenses: 'Spending', schedule: 'Schedule item', habits: 'Habit', todos: 'To-do', journal: 'Diary entry', notes: 'Note', work: 'Task' };
+  const recName = (coll, r) => String(r.title || r.name || r.text || (r.body ? String(r.body).split('\n')[0] : '') || r.note || (coll === 'expenses' ? money(r.amount) : '') || r.date || '').slice(0, 60);
+  function purgeTrash() {
+    const cut = Date.now() - TRASH_DAYS * DAY_MS;
+    if (!(db.trash || []).some(t => Date.parse(t.at) < cut)) return;
+    commit(() => { db.trash = db.trash.filter(t => Date.parse(t.at) >= cut); });
+  }
+  function openTrash() {
+    const list = (db.trash || []).slice().sort((x, y) => String(y.at).localeCompare(String(x.at)));
+    const left = t => Math.max(0, Math.ceil((Date.parse(t.at) + TRASH_DAYS * DAY_MS - Date.now()) / DAY_MS));
+    const kind = t => tr(t.label || TRASH_KIND[t.coll] || 'Item');
+    const body = list.length
+      ? `<p class="card-sub">${esc(tr('Deleted items stay here for {n} days, then are removed for good.', { n: TRASH_DAYS }))}</p>`
+        + list.map(t => `<div class="trash-row"><div class="tr-main"><b>${esc(t.name || kind(t))}</b><small>${esc(kind(t))} &middot; ${esc(tr('{n} days left', { n: left(t) }))}</small></div>
+            <button type="button" class="btn small" data-tr="restore" data-id="${esc(t.id)}">${esc(tr('Restore'))}</button>
+            <button type="button" class="icon-btn" data-tr="del" data-id="${esc(t.id)}" aria-label="${esc(tr('Delete forever'))}" title="${esc(tr('Delete forever'))}">&times;</button></div>`).join('')
+        + `<div class="card-actions"><button type="button" class="btn small ghost danger" data-tr="empty">${esc(tr('Empty trash'))}</button></div>`
+      : `<div class="empty rich">${window.SHI.art('trash')}<p>${esc(tr('Trash is empty.'))}</p></div>`;
+    openModal(tr('Trash'), body, root => {
+      root.addEventListener('click', async e => {
+        const b = e.target.closest('[data-tr]');
+        if (!b) return;
+        const t = (db.trash || []).find(x => x.id === b.dataset.id);
+        if (b.dataset.tr === 'restore' && t) {
+          if (commit(() => { if (db[t.coll] && !db[t.coll].some(x => x.id === t.rec.id)) db[t.coll].push(t.rec); db.trash = db.trash.filter(x => x.id !== t.id); })) {
+            toast(tr('{label} restored', { label: kind(t) }));
+            renderAll(); closeModal(); openTrash();
+          }
+        } else if (b.dataset.tr === 'del' && t) {
+          if (commit(() => { db.trash = db.trash.filter(x => x.id !== t.id); })) { closeModal(); openTrash(); }
+        } else if (b.dataset.tr === 'empty') {
+          const ok = await confirmDialog({ title: tr('Empty trash?'), message: tr('{n} item(s) will be deleted for good.', { n: db.trash.length }), confirmLabel: tr('Empty trash') });
+          if (ok && commit(() => { db.trash = []; })) { closeModal(); openTrash(); }
+        }
+      });
+    });
+  }
+
+  // Search across notes, items, bills, tasks, schedule, to-dos, habits and spending.
+  const srchFlat = r => Object.entries(r).filter(([k, v]) => typeof v === 'string' && !/^(id|createdAt|updatedAt|date|nextDueDate|color|status|cycle|doneAt)$/.test(k)).map(x => x[1]).join(' ');
+  function searchItems() {
+    const out = [], T = r => Array.isArray(r.tags) ? r.tags : [];
+    db.notes.forEach(n => out.push({ kind: 'Note', ic: 'doc', title: n.title || tr('Untitled'), text: srchFlat(n), tags: T(n), act: 'note', id: n.id }));
+    db.assets.forEach(x => out.push({ kind: 'Item', ic: 'box', title: x.name || '', text: srchFlat(x), tags: T(x), act: 'jump', tab: 'assets', id: x.id }));
+    db.renewals.forEach(x => out.push({ kind: 'Bill', ic: 'bell', title: x.title || '', text: srchFlat(x), tags: T(x), act: 'jump', tab: 'renewals', sub: x.type, id: x.id }));
+    db.work.forEach(x => out.push({ kind: 'Task', ic: 'briefcase', title: x.title || '', text: srchFlat(x), tags: [], act: 'tab', tab: 'work' }));
+    db.schedule.forEach(x => out.push({ kind: 'Schedule item', ic: 'cal', title: x.title || '', text: '', tags: [], act: 'day', date: x.repeat ? todayISO() : x.date }));
+    db.todos.forEach(x => out.push({ kind: 'To-do', ic: 'check', title: x.title || '', text: '', tags: [], act: 'day', date: todayISO() }));
+    db.habits.forEach(x => out.push({ kind: 'Habit', ic: 'flame', title: x.name || '', text: '', tags: [], act: 'day', date: todayISO() }));
+    db.expenses.forEach(x => out.push({ kind: 'Spending', ic: 'wallet', title: (x.note || x.category || tr('Spending')) + ' \u00b7 ' + money(x.amount), text: srchFlat(x), tags: [], act: 'tab', tab: 'budget' }));
+    return out;
+  }
+  function openSearch() {
+    const st = { q: '', tag: '' };
+    openModal(tr('Search'), `<input id="srch-q" class="srch-input" type="search" autocomplete="off" placeholder="${esc(tr('Search notes, items, bills, tasks...'))}" aria-label="${esc(tr('Search'))}"><div id="srch-tags" class="srch-tags"></div><div id="srch-out"></div>`, root => {
+      let items = [], shown = [];
+      const draw = () => {
+        items = searchItems();
+        const tags = allTags();
+        $('#srch-tags', root).innerHTML = tags.map(t => `<button type="button" class="tag-chip ${t === st.tag ? 'on' : ''}" data-st="${esc(t)}">#${esc(t)}</button>`).join('');
+        const terms = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        if (!terms.length && !st.tag) { $('#srch-out', root).innerHTML = `<p class="panel-note">${esc(tr(tags.length ? 'Type to search, or tap a tag.' : 'Type to search.'))}</p>`; shown = []; return; }
+        shown = items.filter(it => (!st.tag || it.tags.includes(st.tag)) && terms.every(w => (it.title + ' ' + it.text + ' ' + it.tags.join(' ')).toLowerCase().includes(w))).slice(0, 40);
+        $('#srch-out', root).innerHTML = shown.length
+          ? shown.map((it, i) => `<button type="button" class="srch-row" data-si="${i}">${IC(it.ic)}<span class="sr-main"><b>${esc(it.title)}</b><small>${esc(tr(it.kind))}${it.tags.length ? ' &middot; ' + esc(it.tags.map(t => '#' + t).join(' ')) : ''}</small></span></button>`).join('')
+          : `<p class="panel-note">${esc(tr('Nothing found.'))}</p>`;
+      };
+      draw();
+      $('#srch-q', root).addEventListener('input', e => { st.q = e.target.value; draw(); });
+      root.addEventListener('click', e => {
+        const c = e.target.closest('[data-st]'), r = e.target.closest('[data-si]');
+        if (c) { st.tag = st.tag === c.dataset.st ? '' : c.dataset.st; draw(); return; }
+        if (!r) return;
+        const it = shown[Number(r.dataset.si)];
+        if (!it) return;
+        closeModal();
+        if (it.act === 'note') openNote(it.id);
+        else if (it.act === 'jump') handlers.jump({ dataset: { tab: it.tab, id: it.id, sub: it.sub || '' } });
+        else if (it.act === 'day') openDayModal(it.date);
+        else switchTab(it.tab);
+      });
+      focusIn('#srch-q');
+    });
+  }
+
+  // Monthly / yearly summary.
+  const sumState = { ym: '', mode: 'month' };
+  function summaryHtml() {
+    const t = todayISO(), curYm = t.slice(0, 7), mode = sumState.mode, ym = sumState.ym, y = ym.slice(0, 4);
+    const inP = d => String(d || '').startsWith(mode === 'month' ? ym : y);
+    const exp = db.expenses.filter(x => inP(x.date));
+    const spent = sumAmt(exp);
+    const paidList = db.renewals.flatMap(r => (r.history || []).filter(h => inP(h.date)).map(h => ({ title: r.title, date: h.date, amount: Number(h.amount) || 0 })));
+    const paid = r2c(paidList.reduce((s, x) => s + x.amount, 0));
+    const lim = Number(db.budget && db.budget.amount) || 0;
+    const label = mode === 'month' ? parseISO(ym + '-01').toLocaleDateString(LOCALE(), { month: 'long', year: 'numeric' }) : y;
+    const stat = (l, v, sub) => `<div class="stat"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${sub ? `<small class="muted">${esc(sub)}</small>` : ''}</div>`;
+    let h = `<div class="sum-mode"><button type="button" class="btn small ${mode === 'month' ? '' : 'ghost'}" data-sm="month">${esc(tr('Month'))}</button><button type="button" class="btn small ${mode === 'year' ? '' : 'ghost'}" data-sm="year">${esc(tr('Year'))}</button></div>
+      <div class="sum-nav"><button type="button" class="icon-btn" data-sm="prev" aria-label="${esc(tr('Previous'))}">&lsaquo;</button><b>${esc(label)}</b><button type="button" class="icon-btn" data-sm="next" aria-label="${esc(tr('Next'))}">&rsaquo;</button></div>
+      <div class="stats">${stat(tr('Spent'), money(spent), mode === 'month' && lim > 0 ? tr('of {v}', { v: money(lim) }) : '')}${stat(tr('Bills paid'), money(paid), tr('{n} payment(s)', { n: paidList.length }))}</div>`;
+    if (mode === 'year') {
+      const bars = Array.from({ length: 12 }, (_, i) => { const k = y + '-' + pad(i + 1); return { i, k, v: sumAmt(db.expenses.filter(x => String(x.date).startsWith(k))) }; });
+      const mx = Math.max(1, ...bars.map(b => b.v));
+      h += `<div class="sum-bars">${bars.map(b => `<span class="${b.k === curYm ? 'cur' : ''}" style="height:${Math.max(3, Math.round(b.v / mx * 100))}%" title="${esc(money(b.v))}"></span>`).join('')}</div><div class="sum-lbls">${bars.map(b => `<span>${b.i + 1}</span>`).join('')}</div>`;
+    }
+    const cats = expCatTotals(exp).slice(0, 3);
+    if (cats.length) h += `<h5 class="sum-sec">${esc(tr('Top spending'))}</h5>` + cats.map(r => `<div class="ev-row"><span class="nm">${r.c.i} ${esc(tr(r.c.en))}</span><b>${esc(money(r.total))}</b></div>`).join('');
+    if (paidList.length) h += `<h5 class="sum-sec">${esc(tr('Bills paid'))}</h5>` + paidList.sort((p, q) => q.date.localeCompare(p.date)).slice(0, 5).map(x => `<div class="ev-row"><span class="nm">${esc(x.title)} <small class="muted">${esc(fmtDate(x.date))}</small></span><b>${x.amount ? esc(money(x.amount)) : '-'}</b></div>`).join('');
+    if (mode === 'month' && ym === curYm) {
+      const soon = collectAlerts().filter(a => a.days >= 0 && a.days <= 30).slice(0, 5);
+      h += `<h5 class="sum-sec">${esc(tr('Due in the next 30 days'))}</h5>` + (soon.length
+        ? soon.map(a => `<div class="ev-row"><span class="nm">${esc(a.name)}</span><span class="badge ${urgency(a.days)}">${esc(daysText(a.days))}</span></div>`).join('')
+        : `<p class="panel-note">${esc(tr('Nothing due in the next 30 days'))}</p>`);
+    }
+    if (featOn('habits') && activeHabits().length) {
+      const from = mode === 'month' ? ym + '-01' : y + '-01-01', to = mode === 'month' ? ym + '-' + pad(daysInMonth(ym)) : y + '-12-31', end = to > t ? t : to;
+      let rows = '';
+      activeHabits().forEach(hb => {
+        let s = 0, d = 0;
+        for (let x = from; x <= end; x = addDays(x, 1)) if (habitSched(hb, x)) { s++; if (habitDone(hb, x)) d++; }
+        rows += `<div class="cat-row"><span class="cat-n">${esc(hb.name)}</span><span class="cat-bar"><i style="width:${s ? Math.round(d / s * 100) : 0}%"></i></span><span class="cat-v">${d}/${s}</span></div>`;
+      });
+      h += `<h5 class="sum-sec">${esc(tr('Habit check-ins'))}</h5>${rows}`;
+    }
+    return h;
+  }
+  function openSummary() {
+    sumState.ym = todayISO().slice(0, 7);
+    sumState.mode = 'month';
+    openModal(tr('Summary'), '', root => {
+      const body = $('.sheet-body', root);
+      const draw = () => { body.innerHTML = summaryHtml(); };
+      draw();
+      body.addEventListener('click', e => {
+        const b = e.target.closest('[data-sm]');
+        if (!b) return;
+        const act = b.dataset.sm;
+        if (act === 'month' || act === 'year') sumState.mode = act;
+        else {
+          const n = act === 'next' ? 1 : -1;
+          const d = parseISO(sumState.ym + '-01');
+          d.setMonth(d.getMonth() + (sumState.mode === 'year' ? 12 * n : n));
+          sumState.ym = toISO(d).slice(0, 7);
+        }
+        draw();
+      });
+    });
+  }
+
+  // Home greeting; the line under it changes with the theme.
+  function greetingHtml() {
+    const hr = new Date().getHours(), th = curTheme();
+    const hi = hr < 5 ? 'Still up?' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    const line = { light: 'Here is your hive today.', forest: 'A calm day in the grove.', dark: 'Quiet hours. Here is what is left.' }[th] || 'Here is your hive today.';
+    return `<div class="home-greet"><div><b>${esc(tr(hi))}</b><small>${esc(tr(line))}</small></div><button type="button" class="btn small ghost" data-action="open-summary">${IC('doc')}${esc(tr('Summary'))}</button></div>`;
+  }
+  // Seven hexagons fill in one by one when today's list is finished: quiet, no confetti.
+  function hexCluster() {
+    const R = 12, d = R * Math.sqrt(3), cs = [[0, 0]];
+    for (let k = 0; k < 6; k++) cs.push([d * Math.cos(k * Math.PI / 3), d * Math.sin(k * Math.PI / 3)]);
+    const pts = (cx, cy) => Array.from({ length: 6 }, (_, i) => { const g = Math.PI / 3 * i + Math.PI / 6; return (cx + (R - 1) * Math.cos(g)).toFixed(1) + ',' + (cy + (R - 1) * Math.sin(g)).toFixed(1); }).join(' ');
+    return `<svg class="hex-cluster" viewBox="0 0 100 90" aria-hidden="true">${cs.map((c, i) => `<polygon class="hc" style="--i:${i}" points="${pts(50 + c[0], 45 + c[1])}"/>`).join('')}<path class="hc-tick" d="M42 45 L48 51 L60 38"/></svg>`;
+  }
+  function doneTodayCount() {
+    const t = todayISO();
+    let n = schOn(t).filter(x => schDone(x, t)).length;
+    n += db.todos.filter(x => x.done && x.doneAt && toISO(new Date(x.doneAt)) === t).length;
+    if (featOn('habits')) n += activeHabits().filter(h => habitSched(h, t) && habitDone(h, t)).length;
+    return n;
+  }
+  // A small hexagon pops where a box was ticked, and the brand mark in the header pulses once.
+  function hexPop(el) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width) return;
+    const s = document.createElement('span');
+    s.className = 'hex-pop';
+    s.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px`;
+    s.innerHTML = '<svg viewBox="0 0 100 100"><polygon points="50,6 88,28 88,72 50,94 12,72 12,28"/></svg>';
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 700);
+    const bm = $('.brand-mark');
+    if (bm) { bm.classList.remove('pulse'); void bm.getBoundingClientRect(); bm.classList.add('pulse'); setTimeout(() => bm.classList.remove('pulse'), 700); }
+  }
+
   // Click feel: a ripple from the tap point, a tiny haptic tick on touch screens (the press-down itself is CSS).
   document.addEventListener('pointerdown', e => {
     const b = e.target.closest('button');
@@ -3967,15 +4274,24 @@
     $('.bottom-nav').dataset.name = n;
   }
   applyAppName();
-  applyTheme(isDark());
+  applyTheme(curTheme());
+  purgeTrash();
   window.L.apply();
   renderAll();
   switchTab('home');
   window.L.onChange(() => { applyAppName(); const y = window.scrollY; renderAll(); switchTab(ui.tab); window.scrollTo({ top: y }); updateAccountBtn(); });
-  Cloud.init();
+  // Supabase loads async so a slow CDN never delays the first paint; start sync as soon as it is there.
+  if (window.supabase) Cloud.init();
+  else { const sb = document.getElementById('sb-js'); if (sb) sb.addEventListener('load', () => Cloud.init()); }
+  // Remember when the app was last in use (drives the "resume, skip splash" check in index.html).
+  const touchAlive = () => { try { localStorage.setItem('stowhive.lastActive', String(Date.now())); sessionStorage.setItem('stowhive.alive', '1'); } catch (e) { /* ignore */ } };
+  touchAlive();
+  setInterval(() => { if (!document.hidden) touchAlive(); }, 20000);
+  window.addEventListener('pagehide', touchAlive);
   // Pick up changes made on another device whenever this tab comes back into view.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+    if (document.hidden) { touchAlive(); return; }
+    touchAlive();
     checkNewDay();
     if (Cloud.user && Cloud.state !== 'sync') Cloud.pull();
   });
