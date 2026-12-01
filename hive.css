@@ -102,3 +102,18 @@
 /* Header icon buttons: center the icon exactly (the span wrapper added baseline space) */
 .help-btn > [data-ic] { display: flex; align-items: center; justify-content: center; line-height: 0; }
 .help-btn .ic { display: block; vertical-align: baseline; }
+
+/* Phone header: logo text never wraps, and all five buttons always fit (the date is hidden on narrow screens) */
+.top h1 { white-space: nowrap; flex: none; }
+@media (max-width: 899px) {
+  .top-bar { gap: 8px; }
+  .top-right { gap: 6px; }
+  .top-right .help-btn { width: 30px; height: 30px; flex: none; }
+}
+@media (max-width: 520px) {
+  #today-label { display: none; }
+}
+@media (max-width: 350px) {
+  .top h1 { font-size: 16px; gap: 6px; }
+  .top-right .help-btn { width: 27px; height: 27px; }
+}
