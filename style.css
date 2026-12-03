@@ -293,6 +293,7 @@ main { padding: 14px 14px 0; }
     max-width: none; margin: 0; padding: 0 0 0 232px;
     height: 100vh; height: 100dvh; min-height: 0;
     display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto;
+    scrollbar-gutter: stable; /* the scrollbar strip is always reserved, so content never changes width between pages */
   }
   /* Sidebar */
   .bottom-nav {
@@ -1857,3 +1858,21 @@ html.theme-instant, html.theme-instant *, html.theme-instant *::before, html.the
 .sum-lbls span { flex: 1; text-align: center; }
 .sum-sec { margin: 14px 0 4px; font-size: 13px; color: var(--muted); font-weight: 700; }
 .note-tags { width: 100%; margin: 6px 0; }
+
+/* ===== Notes: clearer text (dark title, full-strength body, quieter pattern) ===== */
+.note-card h4 { color: var(--text); font-weight: 700; }
+.note-card p { opacity: 1; color: var(--text); }
+.note-card small { color: var(--text); opacity: .7; }
+.note-card { background-image: none; }
+.note-card.nc-n { background-image: var(--hexcard); }
+
+/* ===== Settings: grouped switches ===== */
+.set-sub { margin: 14px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.set-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--line); cursor: pointer; transition: background-color .15s, color .15s, transform .15s; }
+.set-chip .ic { width: 16px; height: 16px; opacity: .6; }
+.set-chip.on { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600; }
+.set-chip.on .ic { opacity: 1; }
+.set-chip.on::after { content: "\2713"; font-weight: 800; }
+.set-chip:active { transform: scale(.96); }
+.set-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

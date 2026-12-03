@@ -71,6 +71,8 @@
   clip-path: var(--hex); background: transparent; transition: background-color .15s;
 }
 .cal-day > * { position: relative; z-index: 1; }
+/* The click ripple must stay out of the layout, or it pushes the date number around */
+.cal-day > .ripple { position: absolute; z-index: 0; }
 .cal-day .cal-dots, .cal-day.has-mood .cal-dots { position: absolute; }
 .cal-day:hover::before { background: var(--primary-faint); }
 .cal-day.has::before { background: var(--primary-soft); }

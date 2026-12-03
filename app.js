@@ -98,8 +98,10 @@
 
   // Optional pages. Off pages are hidden everywhere; the data is kept. Until the user decides, a page is on only if it already has data.
   const FEAT_KEY = 'stowhive.features';
-  const FEATURES = [['notes', 'doc', 'Notes', 'Quick memos and lists'], ['renewals', 'bell', 'Bills & Dates', 'Subscriptions, IDs, PayLater'], ['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Daily Budget', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins'], ['habits', 'check', 'Habits', 'Daily habits and streaks'], ['diary', 'doc', 'Mood & diary', 'One line about your day']];
-  const TAB_FEATS = ['notes', 'renewals', 'work', 'assets', 'budget']; // features that have their own page and bottom-bar button
+  const FEATURES = [['notes', 'doc', 'Notes', 'Quick memos and lists'], ['renewals', 'bell', 'Bills & Dates', 'Subscriptions, IDs, PayLater'], ['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Daily Budget', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins'], ['habits', 'check', 'Habits', 'Daily habits and streaks'], ['diary', 'doc', 'Mood & diary', 'One line about your day'], ['team', 'user', 'Office Team', 'Shared tables with approvals']];
+  const TAB_FEATS = ['notes', 'renewals', 'work', 'assets', 'budget', 'team']; // features that have their own page and bottom-bar button
+  // Settings shows fewer, grouped switches (Habits and Mood & diary share one chip)
+  const SET_CHIPS = [{ keys: ['notes'], ic: 'doc', label: 'Notes' }, { keys: ['renewals'], ic: 'bell', label: 'Bills & Dates' }, { keys: ['assets'], ic: 'box', label: 'My Items' }, { keys: ['budget'], ic: 'wallet', label: 'Daily Budget' }, { keys: ['work'], ic: 'briefcase', label: 'Daily Work' }, { keys: ['habits', 'diary'], ic: 'check', label: 'Habits & diary' }, { keys: ['team'], ic: 'user', label: 'Office Team' }];
   const featStore = () => { try { return JSON.parse(localStorage.getItem(FEAT_KEY)) || {}; } catch (e) { return {}; } };
   const featHas = {
     notes: () => true,
@@ -108,7 +110,8 @@
     budget: () => !!(db.budget && db.budget.amount > 0) || (db.expenses || []).length > 0,
     work: () => (db.work || []).length > 0,
     habits: () => (db.habits || []).length > 0,
-    diary: () => (db.journal || []).length > 0
+    diary: () => (db.journal || []).length > 0,
+    team: () => false
   };
   const featOn = k => { const v = featStore()[k]; return typeof v === 'boolean' ? v : featHas[k](); };
   function setFeat(k, on) { const st = featStore(); st[k] = !!on; try { localStorage.setItem(FEAT_KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } }
@@ -2521,18 +2524,16 @@
     <div class="backup settings">
       <h4>${esc(tr('Settings'))}</h4>
       <p class="card-sub">${esc(tr('Features you do not need can be turned off. Your data is kept.'))}</p>
-      ${FEATURES.map(f => `<div class="set-row"><span>${esc(tr(f[2]))}</span><div class="seg"><button type="button" class="${featOn(f[0]) ? 'on' : ''}" data-action="set-feat" data-feat="${f[0]}" data-on="1">${esc(tr('On'))}</button><button type="button" class="${featOn(f[0]) ? '' : 'on'}" data-action="set-feat" data-feat="${f[0]}" data-on="0">${esc(tr('Off'))}</button></div></div>`).join('')}
-      <div class="set-row"><span>${esc(tr('Page help'))}</span>
-        <div class="seg">
-          <button type="button" class="${helpShown() ? 'on' : ''}" data-action="set-help" data-on="1">${esc(tr('Show'))}</button>
-          <button type="button" class="${helpShown() ? '' : 'on'}" data-action="set-help" data-on="0">${esc(tr('Hide'))}</button>
-        </div></div>
-      <div class="set-row"><span>${esc(tr('Monthly summary'))}</span>
-        <button type="button" class="btn small ghost" data-action="open-summary">${esc(tr('Show'))}</button></div>
-      <div class="set-row"><span>${esc(tr('Trash'))} (${(db.trash || []).length})</span>
-        <button type="button" class="btn small ghost" data-action="open-trash">${esc(tr('Show'))}</button></div>
-      <div class="set-row"><span>${esc(tr('Guide'))}</span>
-        <button type="button" class="btn small ghost" data-action="show-intro">${esc(tr('Show guide'))}</button></div>
+      <h5 class="set-sub">${esc(tr('Pages'))}</h5>
+      <div class="set-chips">${SET_CHIPS.map(c => { const on = c.keys.some(featOn); return `<button type="button" class="set-chip ${on ? 'on' : ''}" data-action="set-chip" data-feat="${c.keys.join(',')}" aria-pressed="${on}">${IC(c.ic)}<span>${esc(tr(c.label))}</span></button>`; }).join('')}
+        <button type="button" class="set-chip ${helpShown() ? 'on' : ''}" data-action="set-help-chip" aria-pressed="${helpShown()}">${IC('doc')}<span>${esc(tr('Page help'))}</span></button>
+      </div>
+      <h5 class="set-sub">${esc(tr('Tools'))}</h5>
+      <div class="card-actions">
+        <button type="button" class="btn small ghost" data-action="open-summary">${esc(tr('Monthly summary'))}</button>
+        <button type="button" class="btn small ghost" data-action="open-trash">${esc(tr('Trash'))} (${(db.trash || []).length})</button>
+        <button type="button" class="btn small ghost" data-action="show-intro">${esc(tr('Guide'))}</button>
+      </div>
     </div>`;
 
   const backupSection = () => settingsSection() + `
@@ -3092,7 +3093,8 @@
     if ($('#exp-modal')) renderExpModal();
   }
 
-  const TAB_ORDER = ['home', 'work', 'notes', 'renewals', 'assets', 'budget'];
+  // Same top-to-bottom order as the sidebar / bottom bar, so "down" always slides left and "up" always slides right.
+  const TAB_ORDER = ['home', 'notes', 'renewals', 'work', 'assets', 'budget', 'team'];
   const TODAY_GROUP = ['home'];
   function updateFabLabel() {
     const rl = { subscription: 'Add Subscription', document: 'Add Renewal', paylater: 'Add PayLater' };
@@ -3104,9 +3106,13 @@
   function switchTab(tab) {
     // Routine used to be its own tab; it is now the lower part of Today, so old links land there.
     if (tab === 'daily') tab = 'home';
-    if (['notes', 'renewals', 'assets', 'budget', 'work'].includes(tab) && !featOn(tab)) { setFeat(tab, true); applyFeatures(); }
+    if (['notes', 'renewals', 'assets', 'budget', 'work', 'team'].includes(tab) && !featOn(tab)) { setFeat(tab, true); applyFeatures(); }
     if (tab !== ui.tab) {
-      document.body.dataset.dir = TAB_ORDER.indexOf(tab) < TAB_ORDER.indexOf(ui.tab) ? 'back' : 'fwd';
+      // One rule for every page: the direction follows the real position of the buttons in the sidebar / bottom bar
+      // (only the pages that are switched on), so going down always slides left and going up always slides right.
+      const navTabs = $$('.bottom-nav .nav-btn[data-tab]').filter(b => b.style.display !== 'none').map(b => b.dataset.tab);
+      const pos = t => { const i = navTabs.indexOf(t); return i >= 0 ? i : TAB_ORDER.indexOf(t); };
+      document.body.dataset.dir = pos(tab) < pos(ui.tab) ? 'back' : 'fwd';
       document.body.classList.add('tab-anim');
       clearTimeout(switchTab.t);
       switchTab.t = setTimeout(() => document.body.classList.remove('tab-anim'), 700);
@@ -3120,7 +3126,7 @@
     if (moreBtn) moreBtn.classList.toggle('active', ['assets', 'budget'].includes(tab));
     updateFabLabel();
     // Home and Daily Budget already have their own add buttons on the page.
-    $('.fab-wrap').style.display = (tab === 'home' || tab === 'budget' || tab === 'work' || tab === 'notes') ? 'none' : '';
+    $('.fab-wrap').style.display = (tab === 'home' || tab === 'budget' || tab === 'work' || tab === 'notes' || tab === 'team') ? 'none' : '';
     window.scrollTo({ top: 0 });
   }
 
@@ -3136,6 +3142,18 @@
       openModal('More', `<div class="tiles">${items.map(x => `<button type="button" class="tile ${ui.tab === x[0] ? 'sel' : ''}" data-action="${x[4]}" data-tab="${x[0]}"><span class="ti">${IC(x[1])}</span><span class="tl">${esc(tr(x[2]))}</span><small>${esc(tr(x[3]))}</small></button>`).join('')}</div>`);
     },
     'more-settings': () => { closeModal(); accTabKey = 'set'; openAccount(); },
+    'set-chip': el => {
+      const keys = el.dataset.feat.split(','), on = !keys.some(featOn);
+      keys.forEach(k => { setFeat(k, on); if (!on && ui.tab === k) switchTab('home'); });
+      applyFeatures();
+      ui.homeDirty = true;
+      accTabKey = 'set'; openAccount();
+    },
+    'set-help-chip': () => {
+      lsSet(HELP_SHOW_KEY, helpShown() ? '0' : '1');
+      renderHelp();
+      accTabKey = 'set'; openAccount();
+    },
     'set-feat': el => {
       const k = el.dataset.feat;
       setFeat(k, el.dataset.on === '1');
@@ -3536,7 +3554,7 @@
   const introSlides = () => [
     {
       title: 'Welcome to {app}',
-      text: 'Write down what you need to do. Stowhive keeps it in front of you.',
+      text: 'Your own to-dos, bills and notes, plus shared requests with your office team, all in one place.',
       art: hiveSvg('ihex') + `
         <div class="pill-row" style="--i:1">
           <span class="pill">${IC('check')} ${esc(tr('Routine'))}</span>
@@ -3545,79 +3563,18 @@
           <span class="pill">${IC('bell')} ${esc(tr('Bills & Dates'))}</span>
           <span class="pill">${IC('box')} ${esc(tr('My Items'))}</span>
           <span class="pill">${IC('wallet')} ${esc(tr('Daily Budget'))}</span>
+          <span class="pill">${IC('user')} ${esc(tr('Office Team'))}</span>
         </div>`
     },
     {
       title: 'Start from Home',
-      text: 'Home gathers everything that needs you today: bills coming due and your schedule. Tick them off as you go.',
+      text: 'Home shows what needs you today: bills, to-dos and your schedule. Tap any day in the calendar to plan it.',
       art: `
         <div class="mock-card" style="--i:0">
           <div class="mc-row"><div><b>Netflix</b><div class="mc-sub">${esc(tr('Bill'))}</div></div><span class="badge red">${esc(tr('{n}d left', { n: 2 }))}</span></div>
         </div>
         <div class="mock-card" style="--i:1">
           <div class="mc-row"><div><b>${esc(tr('Call the bank'))}</b><div class="mc-sub">${esc(tr('To-do'))}</div></div><span class="badge gray">${esc(tr('{n} to go', { n: 3 }))}</span></div>
-        </div>
-        <div class="mock-card" style="--i:2">
-          <div class="mc-row"><div><b>${esc(tr('Drink water'))}</b><div class="mc-sub">${esc(tr('Habit'))}</div></div></div>
-        </div>`
-    },
-    {
-      title: 'Build your day',
-      text: 'Tap any day in the calendar to plan it. Habits and a mood diary are there too: turn them on in Settings.',
-      art: `
-        <div class="mock-card" style="--i:0">
-          <div class="mc-row"><div><b>${esc(tr('Drink water'))}</b><div class="mc-sub">${esc(tr('Habits'))}</div></div><span class="badge green">${esc(tr('{n} day streak', { n: 5 }))}</span></div>
-        </div>
-        <div class="mock-card" style="--i:1">
-          <div class="mc-row"><div><b>${esc(tr('Call the bank'))}</b><div class="mc-sub">${esc(tr('To-do'))}</div></div><span class="badge gray">${esc(tr('{n} open', { n: 3 }))}</span></div>
-        </div>
-        <div class="pill-row" style="--i:2"><span class="pill">${esc(tr('Mood & diary'))}</span></div>`
-    },
-    {
-      title: 'Check it every day',
-      text: 'Use Daily Work for things you check often, like a dashboard or an inbox. Opening a link counts as one check and keeps the time. The login is saved on the same card.',
-      art: `
-        <div class="mock-card" style="--i:0">
-          <div class="mc-row"><div><b>${esc(tr('Order dashboard'))}</b><div class="mc-sub">${esc(tr('Last checked {t}', { t: '09:30' }))}</div></div><span class="badge green">${esc(tr('\u00d7{n} today', { n: 3 }))}</span></div>
-        </div>
-        <div class="mock-card" style="--i:1">
-          <div class="mc-row"><div><b>${esc(tr('Customer inbox'))}</b><div class="mc-sub">${esc(tr('Not checked yet'))}</div></div><span class="badge gray">${esc(tr('\u00d7{n} today', { n: 0 }))}</span></div>
-        </div>`
-    },
-    {
-      title: 'Write it down',
-      text: 'Use Notes for quick memos, lists and ideas. Pin the important ones and pick a colour. They save by themselves.',
-      art: `
-        <div class="mock-card" style="--i:0;background:#fff4c2;color:#1a2b2b">
-          <div class="mc-row"><div><b>${esc(tr('Shopping list'))}</b><div class="mc-sub" style="color:#4a5a5a">${esc(tr('Milk, eggs, rice'))}</div></div><span class="badge gray">${esc(tr('Pinned'))}</span></div>
-        </div>
-        <div class="mock-card" style="--i:1;background:#d9ebff;color:#1a2b2b">
-          <div class="mc-row"><div><b>${esc(tr('Weekend trip ideas'))}</b><div class="mc-sub" style="color:#4a5a5a">${esc(tr('Notes'))}</div></div></div>
-        </div>`
-    },
-    {
-      title: 'Do not miss a payment',
-      text: 'Use Bills & Dates for subscriptions, passport, road tax and insurance. Pick how many days ahead to be reminded, and it shows up on Home. Red = 3 days or less, yellow = within 30 days, green = safe.',
-      art: `
-        <div class="mock-card" style="--i:0">
-          <div class="mc-row"><div><b>Netflix</b><div class="mc-sub">RM 55.00 &middot; ${esc(tr('Monthly'))}</div></div><span class="badge red">${esc(tr('{n}d left', { n: 2 }))}</span></div>
-        </div>
-        <div class="mock-card" style="--i:1">
-          <div class="mc-row"><div><b>${esc(tr('Passport'))}</b><div class="mc-sub">${esc(tr('Renew before it expires'))}</div></div><span class="badge yellow">${esc(tr('{n}d left', { n: 18 }))}</span></div>
-        </div>
-        <div class="mock-card" style="--i:2">
-          <div class="mc-row"><div><b>${esc(tr('Car insurance'))}</b><div class="mc-sub">RM 1,200.00 &middot; ${esc(tr('Yearly'))}</div></div><span class="badge green">${esc(tr('{n}d left', { n: 90 }))}</span></div>
-        </div>`
-    },
-    {
-      title: 'Two extras, when you need them',
-      text: 'My Items remembers where things are kept and when a warranty ends. Daily Budget shows how much you can spend each day. Both are in the bottom bar.',
-      art: `
-        <div class="mock-card" style="--i:0">
-          <div class="mc-row"><div><b>${esc(tr('Camera'))}</b><div class="mc-tags"><span class="tag loc">${IC('pin')} ${esc(tr('Closet, 2nd shelf'))}</span></div></div><span class="badge green">${esc(tr('In warranty · {n}d', { n: 214 }))}</span></div>
-        </div>
-        <div class="mock-card" style="--i:1">
-          <div class="mc-row"><div><b>${esc(tr('Left this month'))}</b><div class="mc-sub">${esc(tr('RM 1,240 of RM 2,000'))}</div></div><span class="badge green">62%</span></div>
         </div>`
     },
     {
@@ -3626,8 +3583,19 @@
       art: `<div class="pill-row pick-row" style="--i:0">${FEATURES.map(f => `<button type="button" class="pill pick ${featOn(f[0]) ? 'solid' : ''}" data-in="feat" data-feat="${f[0]}" aria-pressed="${featOn(f[0])}">${IC(f[1])} ${esc(tr(f[2]))}</button>`).join('')}</div>`
     },
     {
+      title: 'Work together in a hive',
+      text: 'Office Team is for shared work. Create a hive, invite colleagues by email, and send requests for managers to approve. Sign in first.',
+      art: `
+        <div class="mock-card" style="--i:0">
+          <div class="mc-row"><div><b>${esc(tr('Printer paper x5'))}</b><div class="mc-sub">${esc(tr('Procurement'))}</div></div><span class="badge yellow">${esc(tr('Pending'))}</span></div>
+        </div>
+        <div class="mock-card" style="--i:1">
+          <div class="mc-row"><div><b>${esc(tr('Annual leave, 3 days'))}</b><div class="mc-sub">${esc(tr('Leave application'))}</div></div><span class="badge green">${esc(tr('Approved'))}</span></div>
+        </div>`
+    },
+    {
       title: 'Your data, on every device',
-      text: 'Saved in this browser first. Tap the profile button to sign in and sync, or export a backup. Never store ID numbers or photos. Tap ? to see this guide again.',
+      text: 'Your personal pages are saved in this browser first. Sign in to sync them, and to use Office Team with your colleagues. You can also export a backup. Never store ID numbers or photos. Tap ? to see this guide again.',
       art: `
         <div class="lock-art" style="--i:0">
           <div class="ring r1"></div><div class="ring r2"></div>
@@ -3850,6 +3818,7 @@
         if (ev === 'PASSWORD_RECOVERY') setTimeout(openNewPassword, 0);
         if (u && u.id !== prev) setTimeout(() => this.pull(), 0); // not inside the callback, to avoid a deadlock
         updateAccountBtn();
+        window.dispatchEvent(new Event('stowhive:auth'));
       });
     },
     fail(e) { this.state = 'error'; this.msg = (e && e.message) || String(e); toast(tr('Sync failed') + ': ' + this.msg.slice(0, 80), { ms: 5000 }); updateAccountBtn(); },
@@ -4281,6 +4250,7 @@
   switchTab('home');
   window.L.onChange(() => { applyAppName(); const y = window.scrollY; renderAll(); switchTab(ui.tab); window.scrollTo({ top: y }); updateAccountBtn(); });
   // Supabase loads async so a slow CDN never delays the first paint; start sync as soon as it is there.
+  window.SHCloud = Cloud; // used by team.js
   if (window.supabase) Cloud.init();
   else { const sb = document.getElementById('sb-js'); if (sb) sb.addEventListener('load', () => Cloud.init()); }
   // Remember when the app was last in use (drives the "resume, skip splash" check in index.html).
