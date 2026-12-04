@@ -818,3 +818,119 @@ body[data-tab="team"] #summary { display: none; }
 .tm-top-title { display: none; margin-left: 12px; font-size: 20px; font-weight: 700; letter-spacing: .3px; color: #fff; white-space: nowrap; }
 body[data-tab="team"] .tm-top-title { display: block; }
 @media (min-width: 900px) { .tm-top-title { margin-left: 4px; } }
+
+/* All-hives dashboard */
+.tm-dstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 14px; }
+.tm-dstat { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--primary-faint); display: flex; flex-direction: column; gap: 2px; }
+.tm-dstat b { font-size: 26px; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tm-dstat span { font-size: 13px; color: var(--muted); }
+.tm-dstat.warn { background: var(--honey, #f5b83d); background: color-mix(in srgb, var(--honey, #f5b83d) 22%, var(--surface)); border-color: var(--honey, #f5b83d); }
+.tm-dsec { margin: 6px 0 18px; }
+.tm-dsec h4 { margin: 0 0 8px; font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.tm-dsec h4 em { font-style: normal; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--honey, #f5b83d); color: #3a2a05; }
+.tm-dlist { display: flex; flex-direction: column; gap: 8px; }
+.tm-dempty { margin: 0; padding: 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; }
+.tm-dr { flex-wrap: nowrap; }
+.tm-dr .tm-evtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tm-dr .tm-evtx b { overflow-wrap: anywhere; }
+.tm-dr small { color: var(--muted); font-size: 12px; }
+.tm-dr .tm-dnote { color: var(--primary-dark); font-weight: 600; }
+.tm-dr .tm-dnote.bad { color: var(--red); }
+.tm-dchip { flex: none; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--track); color: var(--muted); }
+.tm-dchip.pend { background: color-mix(in srgb, var(--honey, #f5b83d) 28%, var(--surface)); color: #7a5300; }
+.tm-dchip.ok { background: var(--primary-soft); color: var(--primary-dark); }
+.tm-dchip.rej { background: color-mix(in srgb, var(--red) 14%, var(--surface)); color: var(--red); }
+:root[data-theme="dark"] .tm-dchip.pend { color: #f5c96a; }
+.tm-pk { position: relative; }
+.tm-pbadge { position: absolute; top: 12px; right: 12px; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--honey, #f5b83d); color: #3a2a05; }
+.tm-mavs { display: flex; margin-top: 4px; }
+.tm-mav { width: 24px; height: 24px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--surface); background: var(--primary-mid); color: var(--primary-dark); font-style: normal; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.tm-mav:first-child { margin-left: 0; }
+.tm-mav.more { background: var(--track); color: var(--muted); }
+.tm-pk-last { font-size: 12px; color: var(--muted); }
+@media (max-width: 700px) { .tm-dstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Card comments */
+.tm-cm { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tm-cm h4 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.tm-cm h4 em { font-style: normal; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-dark); }
+.tm-cmlist { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.tm-cmi { display: flex; gap: 10px; align-items: flex-start; }
+.tm-cmi .tm-av { flex: none; }
+.tm-cmb { flex: 1; min-width: 0; }
+.tm-cmh { display: flex; align-items: baseline; gap: 8px; }
+.tm-cmh small { color: var(--muted); font-size: 12px; }
+.tm-cmt { margin-top: 2px; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.tm-men { display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; }
+.tm-men.me { background: color-mix(in srgb, var(--honey, #f5b83d) 35%, var(--surface)); color: #6b4700; }
+:root[data-theme="dark"] .tm-men.me { color: #f5c96a; }
+.tm-cmta { width: 100%; box-sizing: border-box; resize: vertical; min-height: 56px; padding: 10px 12px; font: inherit; font-size: 15px; color: var(--text); background: var(--surface); border: 1px solid var(--field-line, var(--line)); border-radius: 12px; }
+.tm-cmta:focus { outline: 2px solid var(--primary-ring, var(--primary)); outline-offset: 1px; }
+.tm-cmact { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.tm-cmnew .tm-cmact { justify-content: flex-end; }
+.tm-lnk { padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.tm-lnk:hover { color: var(--primary); text-decoration: underline; }
+.tm-lnk.bad:hover { color: var(--red); }
+.tm-cmnote { margin: 0; font-size: 13px; color: var(--muted); }
+.tm-mmenu:empty { display: none; }
+.tm-mmenu { margin-top: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+.tm-mopt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
+.tm-mopt:hover { background: var(--primary-faint); }
+.tm-mopt .tm-mav { margin-left: 0; }
+/* Card badges on the board */
+.tm-cmn { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: var(--muted); font-size: 12px; font-weight: 600; vertical-align: middle; }
+.tm-atme { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 99px; background: var(--honey, #f5b83d); color: #3a2a05; font-size: 11px; font-weight: 800; vertical-align: middle; }
+.tm-dr .tm-dnote.at { color: #8a5a00; }
+:root[data-theme="dark"] .tm-dr .tm-dnote.at { color: #f5c96a; }
+/* Red dot on the Team button */
+.nav-ico { position: relative; }
+.nav-dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+
+/* All-hives home: the hives are the main content, so make them big */
+.tm-pk-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.tm-pk { padding: 24px; gap: 8px; min-height: 200px; border-radius: 18px; }
+.tm-pk-av { width: 60px; height: 60px; border-radius: 16px; font-size: 26px; margin-bottom: 6px; }
+.tm-pk-n { font-size: 21px; }
+.tm-pk-m { font-size: 14px; }
+.tm-mavs { margin-top: 8px; }
+.tm-mav { width: 30px; height: 30px; font-size: 13px; margin-left: -8px; }
+.tm-pk-last { margin-top: auto; font-size: 13px; }
+.tm-pbadge { top: 18px; right: 18px; font-size: 12.5px; padding: 3px 11px; }
+.tm-pk-new { align-items: center; justify-content: center; border-style: dashed; background: transparent; color: var(--muted); }
+.tm-pk-new:hover { color: var(--primary-dark); }
+.tm-pk-plus { font-size: 44px; line-height: 1; font-weight: 300; }
+.tm-pk-new .tm-pk-n { font-size: 16px; font-weight: 600; }
+
+/* "Hives" / "Calendar" tabs on the All-hives home: large and bold, since Hives is the collection of everything */
+.tm-jtabs button { font-size: 22px; font-weight: 800; padding: 10px 18px 12px; letter-spacing: -0.2px; }
+.tm-jtabs button:not(.on) { font-weight: 700; }
+@media (max-width: 520px) { .tm-jtabs button { font-size: 19px; padding: 8px 14px 10px; } }
+/* Hives / Calendar tabs: Hives is bigger, Calendar smaller, both sitting on the same text baseline */
+.tm-jtabs { align-items: flex-end; }
+.tm-jtabs button { display: flex; align-items: flex-end; line-height: 1; padding-top: 10px; padding-bottom: 12px; }
+.tm-jtabs button[data-k="hives"] { font-size: 26px; font-weight: 800; }
+.tm-jtabs button[data-k="cal"] { font-size: 16px; font-weight: 700; padding-bottom: 14px; }
+@media (max-width: 520px) {
+  .tm-jtabs button[data-k="hives"] { font-size: 23px; }
+  .tm-jtabs button[data-k="cal"] { font-size: 14px; padding-bottom: 14px; }
+}
+
+/* Split-bill custom rows: amount on the first line, note below */
+.aa-cs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.aa-cs > span:first-child { flex: 1 1 40%; }
+.aa-cs input[data-share] { flex: 0 0 110px; }
+.aa-cs input[data-desc] { flex: 1 1 100%; order: 5; }
+
+/* Team calendar fills the page: cells grow with the window height (6 rows fit without scrolling) */
+@media (min-width: 900px) {
+  .tm-cal .cal-day { height: max(64px, calc((100vh - 340px) / 6)); }
+  .tm-cal .cal-day > span:first-child { width: 38px; height: 42px; font-size: 17px; margin-bottom: 14px; }
+  .tm-cal .cal-grid > .cal-w { padding: 9px 0; font-size: 14px; }
+  .tm-cal .cal-dots { bottom: 10px; gap: 4px; }
+  .tm-cal .cal-dot { width: 8px; height: 8px; }
+  .tm-cal .cal-title { font-size: 22px; }
+  .tm-evlist { max-height: calc(100vh - 340px); }
+}
+@media (min-width: 1000px) {
+  .tm-calcols { grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr); }
+}

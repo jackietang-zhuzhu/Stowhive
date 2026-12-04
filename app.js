@@ -57,6 +57,8 @@
         assets: d.assets || [],
         renewals: d.renewals || [],
         expenses: Array.isArray(d.expenses) ? d.expenses : [],
+        wallets: (Array.isArray(d.wallets) ? d.wallets : []).filter(w => w && typeof w.id === 'string' && w.id && w.id !== 'main').slice(0, 20).map(w => { const caps = {}; Object.entries(w.caps || {}).forEach(([k, v]) => { if (Number(v) > 0) caps[k] = Number(v); }); return { id: w.id, name: String(w.name || '').trim().slice(0, 24) || 'Wallet', amount: Math.max(0, Number(w.amount) || 0), caps, updatedAt: w.updatedAt || '', ...(w.family ? { family: true, members: (Array.isArray(w.members) ? w.members : []).filter(s => typeof s === 'string' && s.trim()).map(s => s.trim().slice(0, 20)).slice(0, 12) } : {}) }; }),
+        splits: (Array.isArray(d.splits) ? d.splits : []).filter(x => x && typeof x.id === 'string' && x.id && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && Number(x.total) > 0 && Array.isArray(x.shares)).map(x => ({ ...x, total: Number(x.total), title: String(x.title || '').slice(0, 60), payer: String(x.payer || '').slice(0, 20), shares: x.shares.filter(h => h && Number(h.amount) >= 0).slice(0, 20).map(h => ({ name: String(h.name || '').slice(0, 20), amount: Number(h.amount), paid: !!h.paid, ...(h.desc ? { desc: String(h.desc).slice(0, 40) } : {}) })) })),
         schedule: Array.isArray(d.schedule) ? d.schedule : [],
         habits: Array.isArray(d.habits) ? d.habits : [],
         todos: Array.isArray(d.todos) ? d.todos : [],
@@ -64,7 +66,7 @@
         notes: Array.isArray(d.notes) ? d.notes : [],
         work: Array.isArray(d.work) ? d.work : [],
         trash: Array.isArray(d.trash) ? d.trash : [],
-        budget: (() => { const b = (d.budget && typeof d.budget === 'object') ? d.budget : {}; const caps = {}; Object.entries(b.caps || {}).forEach(([k, v]) => { if (Number(v) > 0) caps[k] = Number(v); }); return { amount: Math.max(0, Number(b.amount) || 0), updatedAt: b.updatedAt || '', caps, customCats: (Array.isArray(b.customCats) ? b.customCats : []).filter(c => c && /^c_[a-z0-9]+$/.test(c.k) && typeof c.name === 'string' && c.name.trim()).slice(0, 12).map(c => ({ k: c.k, name: c.name.trim().slice(0, 14), ic: typeof c.ic === 'string' ? c.ic.slice(0, 16) : 'tag', ci: Number.isInteger(c.ci) ? c.ci : 7 })), hiddenCats: (Array.isArray(b.hiddenCats) ? b.hiddenCats : []).filter(k => typeof k === 'string' && k !== 'other').slice(0, 20), recurring: (Array.isArray(b.recurring) ? b.recurring : []).filter(r => r && r.id && Number(r.amount) > 0) }; })(),
+        budget: (() => { const b = (d.budget && typeof d.budget === 'object') ? d.budget : {}; const caps = {}; Object.entries(b.caps || {}).forEach(([k, v]) => { if (Number(v) > 0) caps[k] = Number(v); }); return { amount: Math.max(0, Number(b.amount) || 0), updatedAt: b.updatedAt || '', ...(Array.isArray(b.open) ? { open: b.open.filter(k => k === 'main' || k === 'aa') } : {}), name: typeof b.name === 'string' ? b.name.trim().slice(0, 24) : '', caps, customCats: (Array.isArray(b.customCats) ? b.customCats : []).filter(c => c && /^c_[a-z0-9]+$/.test(c.k) && typeof c.name === 'string' && c.name.trim()).slice(0, 12).map(c => ({ k: c.k, name: c.name.trim().slice(0, 14), ic: typeof c.ic === 'string' ? c.ic.slice(0, 16) : 'tag', ci: Number.isInteger(c.ci) ? c.ci : 7 })), hiddenCats: (Array.isArray(b.hiddenCats) ? b.hiddenCats : []).filter(k => typeof k === 'string' && k !== 'other').slice(0, 20), recurring: (Array.isArray(b.recurring) ? b.recurring : []).filter(r => r && r.id && Number(r.amount) > 0) }; })(),
         custom: {
           assetCats: (d.custom && d.custom.assetCats) || [],
           hiddenCats: (d.custom && d.custom.hiddenCats) || []
@@ -98,16 +100,16 @@
 
   // Optional pages. Off pages are hidden everywhere; the data is kept. Until the user decides, a page is on only if it already has data.
   const FEAT_KEY = 'stowhive.features';
-  const FEATURES = [['notes', 'doc', 'Notes', 'Quick memos and lists'], ['renewals', 'bell', 'Bills & Dates', 'Subscriptions, IDs, PayLater'], ['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Daily Budget', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins'], ['habits', 'check', 'Habits', 'Daily habits and streaks'], ['diary', 'doc', 'Mood & diary', 'One line about your day'], ['team', 'user', 'Office Team', 'Shared tables with approvals']];
+  const FEATURES = [['notes', 'doc', 'Notes', 'Quick memos and lists'], ['renewals', 'bell', 'Bills & Dates', 'Subscriptions, IDs, PayLater'], ['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Wallet', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins'], ['habits', 'check', 'Habits', 'Daily habits and streaks'], ['diary', 'doc', 'Mood & diary', 'One line about your day'], ['team', 'user', 'Office Team', 'Shared tables with approvals']];
   const TAB_FEATS = ['notes', 'renewals', 'work', 'assets', 'budget', 'team']; // features that have their own page and bottom-bar button
   // Settings shows fewer, grouped switches (Habits and Mood & diary share one chip)
-  const SET_CHIPS = [{ keys: ['notes'], ic: 'doc', label: 'Notes' }, { keys: ['renewals'], ic: 'bell', label: 'Bills & Dates' }, { keys: ['assets'], ic: 'box', label: 'My Items' }, { keys: ['budget'], ic: 'wallet', label: 'Daily Budget' }, { keys: ['work'], ic: 'briefcase', label: 'Daily Work' }, { keys: ['habits', 'diary'], ic: 'check', label: 'Habits & diary' }, { keys: ['team'], ic: 'user', label: 'Office Team' }];
+  const SET_CHIPS = [{ keys: ['notes'], ic: 'doc', label: 'Notes' }, { keys: ['renewals'], ic: 'bell', label: 'Bills & Dates' }, { keys: ['assets'], ic: 'box', label: 'My Items' }, { keys: ['budget'], ic: 'wallet', label: 'Wallet' }, { keys: ['work'], ic: 'briefcase', label: 'Daily Work' }, { keys: ['habits', 'diary'], ic: 'check', label: 'Habits & diary' }, { keys: ['team'], ic: 'user', label: 'Office Team' }];
   const featStore = () => { try { return JSON.parse(localStorage.getItem(FEAT_KEY)) || {}; } catch (e) { return {}; } };
   const featHas = {
     notes: () => true,
     renewals: () => true,
     assets: () => (db.assets || []).length > 0,
-    budget: () => !!(db.budget && db.budget.amount > 0) || (db.expenses || []).length > 0,
+    budget: () => !!(db.budget && db.budget.amount > 0) || (db.expenses || []).length > 0 || (db.splits || []).length > 0,
     work: () => (db.work || []).length > 0,
     habits: () => (db.habits || []).length > 0,
     diary: () => (db.journal || []).length > 0,
@@ -282,10 +284,10 @@
   function stampChanges(prev) {
     const now = new Date().toISOString();
     db.deleted = db.deleted || {};
-    ['assets', 'renewals', 'expenses', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
+    ['assets', 'renewals', 'expenses', 'wallets', 'splits', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
       const old = new Map((prev[k] || []).map(r => [r.id, r]));
       const strip = r => JSON.stringify({ ...r, updatedAt: undefined });
-      db[k].forEach(r => {
+      (db[k] || []).forEach(r => {
         const o = old.get(r.id);
         if (!o || strip(o) !== strip(r)) { r.updatedAt = now; delete db.deleted[r.id]; }
         old.delete(r.id);
@@ -299,7 +301,7 @@
     const out = Store.normalize({});
     const del = { ...(b.deleted || {}) };
     Object.entries(a.deleted || {}).forEach(([id, t]) => { if (!(del[id] > t)) del[id] = t; });
-    ['assets', 'renewals', 'expenses', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
+    ['assets', 'renewals', 'expenses', 'wallets', 'splits', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
       const map = new Map();
       const take = r => { const c = map.get(r.id); if (!c || (r.updatedAt || '') > (c.updatedAt || '')) map.set(r.id, r); };
       (a[k] || []).forEach(take);
@@ -354,6 +356,7 @@
         const ok = commit(() => {
           db[collection].splice(Math.min(idx, db[collection].length), 0, rec);
           db.trash = (db.trash || []).filter(t => t.id !== 'tr_' + id);
+          if (collection === 'splits') syncSplitExp(rec);
         });
         if (ok) { renderAll(); toast(tr('{label} restored', { label: tr(label) })); }
       }
@@ -505,9 +508,14 @@
       const att = db.assets.filter(x => assetFlag(x, 'warranty') || assetFlag(x, 'service') || assetFlag(x, 'expired')).length;
       a = card(tr('My Items'), String(db.assets.length), worth > 0 ? tr('Worth {v}', { v: money(worth) }) : tr('Where it is, warranty'));
       b = card(tr('Needs attention'), String(att), tr('{a} warranty ending \u00b7 {b} service due', { a: w, b: sv }));
+    } else if (tab === 'budget' && curWallet() === AA) {
+      const bal = splitBalances(db.splits), sum = sign => r2c(bal.reduce((t, r) => t + Math.max(0, sign * r.net), 0));
+      a = card(tr('Owed to you'), money(sum(1)), walletName(AA), true);
+      b = card(tr('You owe'), money(sum(-1)), walletName(AA), true);
     } else if (tab === 'budget') {
+
       const s = expenseStats(), has = s.budget > 0, over = has && s.left < 0;
-      a = card(tr('Spent this month'), money(s.spent), has ? tr('of {v}', { v: money(s.budget) }) + ' \u00b7 ' + tr('{p}% used', { p: Math.round(s.spent / s.budget * 100) }) : tr('No budget set'), true);
+      a = card(tr('Spent this month') + (hasWallets() || curWallet() === AA ? ' \u00b7 ' + (curWallet() === 'all' ? tr('All wallets') : walletName(curWallet())) : ''), money(s.spent), has ? tr('of {v}', { v: money(s.budget) }) + ' \u00b7 ' + tr('{p}% used', { p: Math.round(s.spent / s.budget * 100) }) : tr('No budget set'), true);
       b = card(over ? tr('Over budget by') : tr('Left this month'), has ? money(Math.abs(s.left)) : '-',
         has ? (over ? tr('Today') + ' ' + money(s.todaySum) : tr('Can spend per day') + ' ' + money(s.perDay)) : tr('Set a monthly budget'), true);
     } else if (tab === 'renewals') {
@@ -1014,16 +1022,31 @@
     return [...m.entries()].map(([k, total]) => ({ c: allCats().find(c => c.k === k), total: r2c(total) }))
       .sort((a, b) => b.total - a.total);
   };
-  function catBreakdownHtml(list, title) {
+  function catBreakdownHtml(list, title, noDonut) {
     const tot = sumAmt(list);
     if (!tot) return '';
-    const rows = expCatTotals(list), caps = (db.budget && db.budget.caps) || {}, pal = window.SHI.pal;
-    return `<div class="cat-bd"><h4>${esc(title)}</h4><div class="cat-wrap">${rows.length > 1 ? window.SHI.donut(rows.map(r => ({ v: r.total, k: r.c.ci }))) : ''}<div class="cat-rows">${rows.map(r => {
+    const rows = expCatTotals(list), caps = wBudget(curWallet()).caps || {}, pal = window.SHI.pal;
+    return `<div class="cat-bd"><h4>${esc(title)}</h4><div class="cat-wrap">${rows.length > 1 && !noDonut ? window.SHI.donut(rows.map(r => ({ v: r.total, k: r.c.ci }))) : ''}<div class="cat-rows">${rows.map(r => {
       const pct = Math.round(r.total / tot * 100), cap = caps[r.c.k], over = cap && r.total > cap;
       return `<div class="cat-row"><span class="cat-n"><i class="sw" style="background:${pal[r.c.ci]}"></i>${r.c.i} ${esc(tr(r.c.en))}</span>
         <span class="cat-bar ${over ? 'over' : ''}"><i style="width:${cap ? Math.min(100, Math.round(r.total / cap * 100)) : Math.max(pct, 3)}%"></i></span>
         <span class="cat-v ${over ? 'neg' : ''}">${esc(money(r.total))} <small>${cap ? '/ ' + esc(money(cap)) : pct + '%'}</small></span></div>`;
     }).join('')}</div></div></div>`;
+  }
+  function famBreakdownHtml(list) {
+    const f = famOf(curWallet());
+    if (!f) return '';
+    const tot = sumAmt(list);
+    if (!tot) return '';
+    const by = new Map();
+    list.forEach(x => { const k = f.members.includes(x.who) ? x.who : ''; by.set(k, r2c((by.get(k) || 0) + (Number(x.amount) || 0))); });
+    const rows = [...by.entries()].sort((a, b) => b[1] - a[1]);
+    return `<div class="cat-bd"><h4>${esc(tr('Spending by member'))}</h4><div class="cat-rows">${rows.map(([k, v]) => {
+      const pct = Math.round(v / tot * 100);
+      return `<div class="cat-row"><span class="cat-n">${esc(k || tr('Unassigned'))}</span>
+        <span class="cat-bar"><i style="width:${Math.max(pct, 3)}%"></i></span>
+        <span class="cat-v">${esc(money(v))} <small>${pct}%</small></span></div>`;
+    }).join('')}</div></div>`;
   }
   const monthOf = iso => iso.slice(0, 7);
   const daysInMonth = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); };
@@ -1037,24 +1060,387 @@
     return parseISO(iso).toLocaleDateString(LOCALE(), { weekday: 'short', day: 'numeric', month: 'short' });
   }
 
+  /* ---- Wallets: "My wallet" is the original budget (db.budget); extra wallets live in db.wallets ---- */
+  const MAIN = 'main';
+  const AA = 'aa'; // built-in wallet that holds only split bills
+  const walletList = () => [{ id: MAIN, name: (db.budget && db.budget.name) || tr('My wallet') }, ...(db.wallets || [])];
+  /* Which built-in wallets are switched on: chosen by the user; older accounts keep what they already use */
+  const legacyOn = id => (id === MAIN ? !!((db.budget && db.budget.amount > 0) || (db.expenses || []).some(e => !e.split) || (db.wallets || []).length) : (db.splits || []).length > 0);
+  const isOpen = id => { const o = db.budget && db.budget.open; return Array.isArray(o) ? o.includes(id) : legacyOn(id); };
+  const setOpen = (id, on) => commit(() => { const cur = [MAIN, AA].filter(isOpen).filter(x => x !== id); db.budget = { ...db.budget, open: on ? [...cur, id] : cur, updatedAt: new Date().toISOString() }; });
+  const activeWallets = () => [...(isOpen(MAIN) ? [walletList()[0]] : []), ...(db.wallets || []), ...(isOpen(AA) ? [{ id: AA, name: tr('AA wallet') }] : [])];
+  const hasWallets = () => (db.wallets || []).length > 0;
+  const walletName = id => { if (id === AA) return tr('AA wallet'); const w = walletList().find(x => x.id === id); return w ? w.name : tr('My wallet'); };
+  const wOf = e => (e.split ? AA : e.wallet && (db.wallets || []).some(w => w.id === e.wallet) ? e.wallet : MAIN);
+  const curWallet = () => {
+    let id = ui.wallet;
+    if (id === undefined) { try { id = localStorage.getItem('stowhive.wallet') || MAIN; } catch (e) { id = MAIN; } }
+    const fb = () => { const a = activeWallets(); const f = a.find(w => w.id !== AA) || a[0]; return f ? f.id : MAIN; };
+    return id === 'all' ? (hasWallets() ? 'all' : fb()) : id === AA ? (isOpen(AA) ? AA : fb()) : (walletList().some(w => w.id === id) && (id !== MAIN || isOpen(MAIN)) ? id : fb());
+  };
+  const editWallet = () => (curWallet() === 'all' || curWallet() === AA ? MAIN : curWallet());
+  const famWallet = () => (db.wallets || []).find(w => w.family) || null;
+  const famOf = id => (db.wallets || []).find(w => w.id === id && w.family) || null;
+  const whoOpts = id => { const f = famOf(id); return f ? f.members.map(m => `<option value="${esc(m)}" ${m === ui.lastWho ? 'selected' : ''}>${esc(m)}</option>`).join('') : ''; };
+  const walletExp = (list, id) => { id = id || curWallet(); return id === 'all' ? list : list.filter(e => wOf(e) === id); };
+  function wBudget(id) {
+    if (id === 'all') {
+      const caps = {}; let amount = 0;
+      walletList().forEach(w => { const b = wBudget(w.id); amount += Number(b.amount) || 0; Object.entries(b.caps || {}).forEach(([k, v]) => { caps[k] = r2c((caps[k] || 0) + Number(v)); }); });
+      return { amount: r2c(amount), caps };
+    }
+    return id === MAIN ? (db.budget || {}) : ((db.wallets || []).find(w => w.id === id) || {});
+  }
+  function setWalletBudget(id, patch) {
+    const u = new Date().toISOString();
+    if (id === MAIN) db.budget = { ...db.budget, ...patch, updatedAt: u };
+    else db.wallets = (db.wallets || []).map(w => (w.id === id ? { ...w, ...patch, updatedAt: u } : w));
+  }
+  function setWallet(id) {
+    ui.wallet = id;
+    try { localStorage.setItem('stowhive.wallet', id); } catch (e) { /* ignore */ }
+    refreshSpending();
+    renderHeader();
+  }
+  function walletBarHtml() {
+    const cur = curWallet();
+    const chip = (id, label) => `<button type="button" class="wl-chip ${cur === id ? 'on' : ''}" data-action="wallet-pick" data-id="${esc(id)}">${esc(label)}</button>`;
+    const act = activeWallets();
+    return `<div class="wl-bar" role="group" aria-label="${esc(tr('Wallets'))}">${hasWallets() ? chip('all', tr('All wallets')) : ''}${act.map(w => chip(w.id, w.name)).join('')}<button type="button" class="wl-chip wl-add" data-action="wallet-add">+ ${esc(tr('Add wallet'))}</button>${act.length && cur !== 'all' ? `<button type="button" class="wl-chip wl-edit" data-action="wallet-edit" data-id="${esc(cur)}">${esc(tr('Edit wallet'))}</button>` : ''}</div>`;
+  }
+  async function removeBuiltin(id) {
+    const ok = await confirmDialog({ title: tr('Remove this wallet?'), message: tr('It will disappear from the list. Your records are kept, and it comes back when you add it again.'), confirmLabel: tr('Remove wallet') });
+    if (ok && setOpen(id, false)) { refreshSpending(); renderHeader(); }
+  }
+  function addFamilyWallet() {
+    if (famWallet()) { setWallet(famWallet().id); return; }
+    const id = uid();
+    if (commit(() => { db.wallets = [...(db.wallets || []), { id, name: tr('Family ledger'), amount: 0, caps: {}, family: true, members: [tr('Me')], updatedAt: new Date().toISOString() }]; })) { setWallet(id); openWalletForm(id); }
+  }
+  function openWalletPicker() {
+    const opt = (k, t, d) => `<button type="button" class="aa-bill" data-pk="${k}"><span class="aa-bt"><b>${esc(tr(t))}</b><small>${esc(tr(d))}</small></span><b>+</b></button>`;
+    openModal(tr('Add wallet'), `<p class="card-sub">${esc(tr('Pick the wallets you want to use. You can add more any time.'))}</p>${[
+      isOpen(MAIN) ? '' : opt('main', 'My wallet', 'Your own daily spending and monthly budget'),
+      famWallet() ? '' : opt('family', 'Family ledger', 'Shared household spending, by member'),
+      isOpen(AA) ? '' : opt('aa', 'AA wallet', 'Split bills with friends'),
+      opt('custom', 'Custom wallet', 'A wallet for a trip, a project, anything')].join('')}`, root => {
+      root.addEventListener('click', e => {
+        const b = e.target.closest('[data-pk]'); if (!b) return;
+        const k = b.dataset.pk; closeModal();
+        if (k === 'main') { if (setOpen(MAIN, true)) setWallet(MAIN); }
+        else if (k === 'aa') { if (setOpen(AA, true)) setWallet(AA); }
+        else if (k === 'family') addFamilyWallet();
+        else openWalletForm('');
+      });
+    });
+  }
+  function openWalletForm(id) {
+    const w = id ? walletList().find(x => x.id === id) : null;
+    openModal(tr(w ? 'Edit wallet' : 'New wallet'), `
+      <form id="wl-form" autocomplete="off">
+        <div class="field"><span>${esc(tr('Wallet name'))}</span>
+          <input name="name" type="text" maxlength="24" value="${val(w ? w.name : '')}" placeholder="${esc(tr('e.g. Trip, Family'))}" required></div>
+        ${w && w.family ? `<div class="field"><span>${esc(tr('Family members'))}</span>
+          <input name="members" type="text" maxlength="200" value="${val((w.members || []).join(', '))}" placeholder="${esc(tr('e.g. Dad, Mom, Kids'))}">
+          <small class="muted">${esc(tr('Separate names with commas'))}</small></div>` : ''}
+        <button type="submit" class="btn primary block">${esc(tr('Save'))}</button>
+        ${w && w.id === MAIN ? `<button type="button" class="btn ghost block" data-wl="hide" style="margin-top:8px">${esc(tr('Remove wallet'))}</button>` : ''}
+        ${w && w.id !== MAIN ? `<button type="button" class="btn ghost block" data-wl="del" style="margin-top:8px">${esc(tr('Delete wallet'))}</button>` : ''}
+      </form>`, root => {
+      const form = $('#wl-form', root);
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const name = String(form.elements.name.value).trim().slice(0, 24);
+        if (!name) { toast(tr('Enter a wallet name')); return; }
+        if (walletList().some(x => x.id !== (w && w.id) && x.name.toLowerCase() === name.toLowerCase())) { toast(tr('You already have a wallet with that name')); return; }
+        let members = null;
+        if (w && w.family && form.elements.members) {
+          members = [...new Set(String(form.elements.members.value).split(/[,，、]+/).map(s => s.trim().slice(0, 20)).filter(Boolean))].slice(0, 12);
+          if (!members.length) { toast(tr('Enter at least one member name')); return; }
+        }
+        const nid = w ? w.id : uid();
+        if (commit(() => {
+          const u = new Date().toISOString();
+          if (!w) db.wallets = [...(db.wallets || []), { id: nid, name, amount: 0, caps: {}, updatedAt: u }];
+          else if (w.id === MAIN) db.budget = { ...db.budget, name, updatedAt: u };
+          else db.wallets = db.wallets.map(x => (x.id === w.id ? { ...x, name, ...(members ? { members } : {}), updatedAt: u } : x));
+        })) { closeModal(); setWallet(nid); toast(tr('Saved')); }
+      });
+      const hid = $('[data-wl="hide"]', root);
+      if (hid) hid.addEventListener('click', () => { closeModal(); removeBuiltin(MAIN); });
+      const del = $('[data-wl="del"]', root);
+      if (del) del.addEventListener('click', async () => {
+        const ok = await confirmDialog({ title: tr('Delete this wallet?'), message: tr('Its spending moves to {name}.', { name: walletName(MAIN) }), confirmLabel: tr('Delete wallet') });
+        if (!ok) return;
+        if (commit(() => {
+          db.expenses = db.expenses.map(x => { if (x.wallet !== w.id) return x; const { wallet, who, ...rest } = x; return rest; });
+          db.budget = { ...db.budget, recurring: (db.budget.recurring || []).map(r => { if (r.wallet !== w.id) return r; const { wallet, who, ...rest } = r; return rest; }), updatedAt: new Date().toISOString() };
+          db.wallets = db.wallets.filter(x => x.id !== w.id);
+        })) { closeModal(); setWallet(MAIN); toast(tr('Wallet deleted')); }
+      });
+    });
+    const inp = $('#wl-form [name="name"]'); if (inp) inp.focus();
+  }
+
+  /* ---- AA split bills. In shares and payer, '' means me; friends are plain names. Only my own share counts as spending. ---- */
+  const spName = n => n || tr('Me');
+  const spExpId = id => 'sp-' + id;
+  // Keep the linked "my share" expense in step with its bill.
+  function syncSplitExp(b) {
+    const mine = b.shares.find(h => !h.name);
+    db.expenses = db.expenses.filter(e => e.id !== spExpId(b.id));
+    if (mine && mine.amount > 0) db.expenses.push({ id: spExpId(b.id), split: b.id, date: b.date, amount: mine.amount, note: b.title, cat: b.cat || 'other', wallet: AA, createdAt: b.createdAt });
+  }
+  // The shares that involve me and are still open: friends owe me if I paid, I owe the payer if a friend paid.
+  const openDebts = b => b.shares.filter(h => !h.paid && h.amount > 0 && (b.payer ? !h.name : !!h.name))
+    .map(h => ({ person: b.payer || h.name, amount: b.payer ? -h.amount : h.amount }));
+  function splitBalances(list) {
+    const m = new Map();
+    list.forEach(b => openDebts(b).forEach(d => m.set(d.person, r2c((m.get(d.person) || 0) + d.amount))));
+    return [...m.entries()].map(([person, net]) => ({ person, net })).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
+  }
+  const splitFriends = () => [...new Set(sortedExpenses(db.splits).flatMap(b => b.shares.map(h => h.name)).filter(Boolean))].slice(0, 12);
+  // Equal split in cents, so the shares always add up to the total.
+  function evenShares(total, n) {
+    const cents = Math.round(total * 100), base = Math.floor(cents / n), extra = cents - base * n;
+    return Array.from({ length: n }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
+  }
+
+  function splitPanelHtml() {
+    const list = sortedExpenses(db.splits);
+    const bal = splitBalances(list);
+    const balRow = r => `<div class="aa-bal">
+        <span>${r.net === 0 ? esc(tr('{name}: evens out', { name: r.person })) : esc(tr(r.net > 0 ? '{name} owes you' : 'You owe {name}', { name: r.person }))}</span>
+        <b class="${r.net < 0 ? 'neg' : ''}">${esc(money(Math.abs(r.net)))}</b>
+        <button type="button" class="btn small" data-action="split-settle" data-name="${esc(r.person)}">${esc(tr('Settle'))}</button></div>`;
+    const billRow = b => {
+      const open = openDebts(b).length;
+      return `<button type="button" class="aa-bill" data-action="split-open" data-id="${esc(b.id)}">
+        <span class="aa-bt"><b>${esc(b.title || tr('Bill'))}</b><small>${esc(dayLabel(b.date))} &middot; ${esc(tr('{name} paid', { name: spName(b.payer) }))} &middot; ${esc(tr(open ? 'Not settled' : 'Settled'))}</small></span>
+        <b>${esc(money(b.total))}</b></button>`;
+    };
+    return `<div class="plan aa-box">
+      <div class="aa-head"><h4>${esc(tr('Split bills (AA)'))}</h4><button type="button" class="btn small ghost" data-action="split-new">+ ${esc(tr('Split a bill'))}</button></div>
+      <div class="bd-stats">
+        <div><span>${esc(tr('Owed to you'))}</span><b>${esc(money(bal.reduce((t, r) => t + Math.max(0, r.net), 0)))}</b></div>
+        <div><span>${esc(tr('You owe'))}</span><b>${esc(money(bal.reduce((t, r) => t + Math.max(0, -r.net), 0)))}</b></div>
+        <div><span>${esc(tr('My share this month'))}</span><b>${esc(money(expenseStats().spent))}</b></div>
+      </div>
+      ${bal.map(balRow).join('')}
+      ${list.length ? list.slice(0, 3).map(billRow).join('') + (list.length > 3 ? `<button type="button" class="link-btn" data-action="split-all">${esc(tr('See all bills'))}</button>` : '')
+        : `<p class="panel-note">${esc(tr('Shared a meal or a trip? Split the bill and see who owes who.'))}</p>`}
+    </div>`;
+  }
+
+  function openSplitList() {
+    openModal('Split bills (AA)', sortedExpenses(db.splits).map(b => `<button type="button" class="aa-bill" data-action="split-open" data-id="${esc(b.id)}">
+      <span class="aa-bt"><b>${esc(b.title || tr('Bill'))}</b><small>${esc(dayLabel(b.date))} &middot; ${esc(tr('{name} paid', { name: spName(b.payer) }))} &middot; ${esc(tr(openDebts(b).length ? 'Not settled' : 'Settled'))}</small></span>
+      <b>${esc(money(b.total))}</b></button>`).join(''));
+  }
+
+  function addCustomCat(name) {
+    name = String(name || '').trim().slice(0, 14);
+    if (!name) { toast(tr('Enter a category name')); return null; }
+    if (expCats().some(c => tr(c.en).toLowerCase() === name.toLowerCase())) { toast(tr('That category already exists')); return null; }
+    const mine = db.budget.customCats || [];
+    if (mine.length >= 12) { toast(tr('Up to 12 of your own categories')); return null; }
+    const use = {}; mine.forEach(c => { use[c.ci] = (use[c.ci] || 0) + 1; });
+    const ci = [7, 8, 9, 10, 11].sort((x, y) => (use[x] || 0) - (use[y] || 0))[0];
+    const k = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    return commit(() => { db.budget = { ...db.budget, customCats: [...mine, { k, name, ic: 'tag', ci }], updatedAt: new Date().toISOString() }; }) ? k : null;
+  }
+
+  function openSplitForm(pre) {
+    pre = pre || {};
+    const today = todayISO();
+    let people = [], mode = 'even', cat = pre.cat || selCat();
+    const custom = {}, descs = {};
+    const catOpts = () => expCats().map(c => `<option value="${c.k}" ${c.k === cat ? 'selected' : ''}>${esc(tr(c.en))}</option>`).join('') + `<option value="__new">+ ${esc(tr('New category'))}</option>`;
+    openModal('Split a bill', `
+      <form id="aa-form" autocomplete="off">
+        <label class="field" id="aa-totf"><span>${esc(tr('Total amount'))} (${CURRENCY})</span><input name="total" type="number" inputmode="decimal" step="0.01" min="0.01" max="99999999" value="${val(pre.amount || '')}"></label>
+        <label class="field"><span>${esc(tr('What was it for?'))}</span><input name="title" type="text" maxlength="60" value="${val(pre.note || '')}" placeholder="${esc(tr('e.g. Dinner'))}"></label>
+        <div class="row2">
+          <label class="field"><span>${esc(tr('Date'))}</span><input name="date" type="date" value="${val(pre.date || today)}" required></label>
+          <label class="field"><span>${esc(tr('Category'))}</span><select name="cat">${catOpts()}</select></label>
+        </div>
+        <div class="field" id="aa-newcat" style="display:none"><span>${esc(tr('New category'))}</span><div class="aa-add"><input id="aa-cname" type="text" maxlength="14" placeholder="${esc(tr('Category name'))}"><button type="button" class="btn small" data-aa="addcat">${esc(tr('Add'))}</button></div></div>
+        <div class="field" id="aa-who"><span>${esc(tr('Who shares it?'))}</span>
+          <div class="aa-add"><input id="aa-name" type="text" maxlength="20" placeholder="${esc(tr("Friend's name"))}" aria-label="${esc(tr("Friend's name"))}"><button type="button" class="btn small" data-aa="add">${esc(tr('Add'))}</button></div>
+          <div id="aa-sug" class="aa-sug"></div></div>
+        <label class="check" id="aa-me"><input type="checkbox" name="me" checked> <span>${esc(tr('I have a share too'))}</span></label>
+        <label class="field" id="aa-payer"><span>${esc(tr('Who paid?'))}</span><select name="payer"></select></label>
+        <div class="rep-pick" role="radiogroup" aria-label="${esc(tr('How to split'))}">
+          <label><input type="radio" name="mode" value="even" checked><span>${esc(tr('Split equally'))}</span></label>
+          <label><input type="radio" name="mode" value="custom"><span>${esc(tr('Custom amounts'))}</span></label>
+          <label><input type="radio" name="mode" value="own"><span>${esc(tr('Only my part'))}</span></label></div>
+        <label class="field" id="aa-taxf" style="display:none"><span>${esc(tr('Tax & service (%)'))}</span><input name="tax" type="number" inputmode="decimal" step="0.01" min="0" max="100" placeholder="e.g. 16.6"></label>
+        <div id="aa-shares"></div>
+        <p class="card-sub" id="aa-hint" aria-live="polite"></p>
+        <button type="submit" class="btn primary block">${esc(tr('Save'))}</button>
+      </form>`, root => {
+      const form = $('#aa-form', root), nameBox = $('#aa-name', root), cBox = $('#aa-cname', root);
+      const F = n => form.elements[n];
+      const taxPct = () => Math.max(0, Number(F('tax').value) || 0);
+      const eff = v => Math.round((Number(v) || 0) * (1 + taxPct() / 100) * 100) / 100;
+      const who = () => (mode === 'own' ? [''] : [...(F('me').checked ? [''] : []), ...people]);
+      const total = () => (mode === 'own' ? eff(custom['']) : Math.round((Number(F('total').value) || 0) * 100) / 100);
+      const hint = () => {
+        const n = who().length, t = total();
+        let msg = '';
+        if (mode === 'own') msg = t > 0 ? tr('My share') + ': ' + money(t) : '';
+        else if (mode === 'custom' && t > 0 && n) {
+          const diff = r2c(t - who().reduce((a, p) => a + eff(custom[p]), 0));
+          msg = diff === 0 ? tr('Adds up to the total') : tr(diff > 0 ? '{amount} still to assign' : '{amount} too much', { amount: money(Math.abs(diff)) });
+        }
+        $('#aa-hint', root).textContent = msg;
+      };
+      const draw = () => {
+        const own = mode === 'own', list = who(), even = list.length ? evenShares(total(), list.length) : [];
+        ['#aa-who', '#aa-me', '#aa-payer', '#aa-totf'].forEach(q => { $(q, root).style.display = own ? 'none' : ''; });
+        $('#aa-taxf', root).style.display = mode === 'even' ? 'none' : '';
+        $('#aa-shares', root).innerHTML = list.map((p, i) => {
+          const nm = esc(spName(p)), rm = p && !own ? `<button type="button" class="icon-btn" data-aa="del" data-i="${people.indexOf(p)}" aria-label="${esc(tr('Remove {v}', { v: p }))}">&times;</button>` : '<span class="cap-x-ph"></span>';
+          if (mode === 'even') return `<div class="aa-share"><span>${nm}</span><b>${esc(money(even[i]))}</b>${rm}</div>`;
+          return `<div class="aa-share aa-cs"><span>${nm}</span><input type="number" inputmode="decimal" step="0.01" min="0" data-share="${i}" value="${val(custom[p] || '')}" aria-label="${nm}">${rm}<input type="text" maxlength="40" data-desc="${i}" value="${val(descs[p] || '')}" placeholder="${esc(tr('What they had'))}" aria-label="${esc(tr('What they had'))}"></div>`;
+        }).join('');
+        const payer = F('payer').value;
+        F('payer').innerHTML = ['', ...people].map(p => `<option value="${esc(p)}">${esc(spName(p))}</option>`).join('');
+        F('payer').value = people.includes(payer) ? payer : '';
+        $('#aa-sug', root).innerHTML = splitFriends().filter(n => !people.includes(n)).map(n => `<button type="button" class="chip-btn" data-aa="pick" data-n="${esc(n)}">+ ${esc(n)}</button>`).join('');
+        hint();
+      };
+      const addPerson = raw => {
+        const n = String(raw || '').trim().slice(0, 20);
+        if (!n) return true;
+        if (looksSensitive(n)) { toast(tr('This looks like an ID or card number. Please remove it to continue')); return false; }
+        if ([tr('Me'), 'me', '我'].some(x => x.toLowerCase() === n.toLowerCase()) || people.some(x => x.toLowerCase() === n.toLowerCase())) { toast(tr('That name is already in the list')); return false; }
+        if (people.length >= 19) { toast(tr('Up to 20 people')); return false; }
+        people.push(n); nameBox.value = ''; draw();
+        return true;
+      };
+      const newCat = () => {
+        const k = addCustomCat(cBox.value);
+        if (!k) return;
+        cat = k; F('cat').innerHTML = catOpts(); cBox.value = ''; $('#aa-newcat', root).style.display = 'none';
+      };
+      form.addEventListener('click', e => {
+        const b = e.target.closest('[data-aa]');
+        if (!b) return;
+        if (b.dataset.aa === 'add') { addPerson(nameBox.value); nameBox.focus(); }
+        else if (b.dataset.aa === 'pick') addPerson(b.dataset.n);
+        else if (b.dataset.aa === 'del') { people.splice(Number(b.dataset.i), 1); draw(); }
+        else if (b.dataset.aa === 'addcat') newCat();
+      });
+      form.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        if (e.target === nameBox) { e.preventDefault(); addPerson(nameBox.value); }
+        else if (e.target === cBox) { e.preventDefault(); newCat(); }
+      });
+      form.addEventListener('input', e => {
+        const d = e.target.dataset;
+        if (d.share != null) { custom[who()[Number(d.share)]] = e.target.value; hint(); }
+        else if (d.desc != null) descs[who()[Number(d.desc)]] = e.target.value;
+        else if (e.target.name === 'total') draw();
+        else if (e.target.name === 'tax') hint();
+      });
+      form.addEventListener('change', e => {
+        if (e.target.name === 'mode') { mode = e.target.value; draw(); }
+        else if (e.target.name === 'me') draw();
+        else if (e.target.name === 'cat') {
+          if (e.target.value === '__new') { $('#aa-newcat', root).style.display = ''; cBox.focus(); F('cat').value = cat; }
+          else cat = e.target.value;
+        }
+      });
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const own = mode === 'own';
+        if (!own && !addPerson(nameBox.value)) return; // a name typed but not yet added still counts
+        const t = total(), list = who();
+        const title = String(F('title').value).trim().slice(0, 60);
+        const payer = own ? '' : F('payer').value;
+        if (!(t > 0) || t > 99999999) { toast(tr('Enter an amount above 0')); return; }
+        if (looksSensitive(title) || Object.values(descs).some(looksSensitive)) { toast(tr('This looks like an ID or card number. Please remove it to continue')); return; }
+        if (!own && !people.length) { toast(tr('Add at least one friend')); return; }
+        const amounts = mode === 'even' ? evenShares(t, list.length) : list.map(p => eff(custom[p]));
+        if (!own && (amounts.some(a => a < 0) || r2c(amounts.reduce((a, x) => a + x, 0)) !== t)) { toast(tr('The shares must add up to the total')); return; }
+        const bill = {
+          id: uid(), title, total: t, date: F('date').value || today, cat, payer,
+          shares: list.map((p, i) => ({ name: p, amount: amounts[i], paid: own || p === payer, ...(mode !== 'even' && String(descs[p] || '').trim() ? { desc: String(descs[p]).trim().slice(0, 40) } : {}) })),
+          ...(mode !== 'even' && taxPct() ? { tax: taxPct() } : {}),
+          createdAt: new Date().toISOString()
+        };
+        if (!isOpen(AA)) setOpen(AA, true);
+        if (commit(() => { db.splits.push(bill); syncSplitExp(bill); })) {
+          closeModal();
+          setWallet(AA);
+          toast(tr('Bill split'));
+        }
+      });
+      draw();
+    });
+    focusIn(pre.amount ? '#aa-name' : '#aa-form [name="total"]');
+  }
+
+  function openSplitBill(id) {
+    const b = db.splits.find(x => x.id === id);
+    if (!b) { closeModal(); return; }
+    openModal('Bill details', `<div id="aa-view">
+      <p><b>${esc(b.title || tr('Bill'))}</b> &middot; ${esc(money(b.total))}<br><small class="muted">${esc(dayLabel(b.date))} &middot; ${esc(tr('{name} paid', { name: spName(b.payer) }))}</small></p>
+      ${b.shares.map((h, i) => `<div class="aa-share"><span>${esc(spName(h.name))}${h.desc ? ` <small class="muted">${esc(h.desc)}</small>` : ''}</span><b>${esc(money(h.amount))}</b>
+        ${h.name === b.payer ? `<span class="muted aa-st">${esc(tr('Paid the bill'))}</span>` : `<button type="button" class="btn small aa-st ${h.paid ? '' : 'ghost'}" data-i="${i}" aria-pressed="${h.paid}">${esc(tr(h.paid ? 'Paid back' : 'Mark paid back'))}</button>`}</div>`).join('')}
+      <button type="button" class="btn ghost block danger" data-aadel="1" style="margin-top:12px">${esc(tr('Delete this bill'))}</button></div>`, root => {
+      $('#aa-view', root).addEventListener('click', e => {
+        const t = e.target.closest('button[data-i]');
+        if (t) {
+          const i = Number(t.dataset.i);
+          if (commit(() => { db.splits = db.splits.map(x => (x.id !== id ? x : { ...x, shares: x.shares.map((h, n) => (n === i ? { ...h, paid: !h.paid } : h)) })); })) { openSplitBill(id); refreshSpending(); }
+          return;
+        }
+        if (e.target.closest('[data-aadel]')) { closeModal(); deleteSplit(id); }
+      });
+    });
+  }
+
+  // Deleting a bill also removes my share from spending. Undo and Trash bring both back.
+  function deleteSplit(id) {
+    if (removeRecord('splits', id, 'Split bill')) {
+      commit(() => { db.expenses = db.expenses.filter(e => e.id !== spExpId(id)); });
+      refreshSpending();
+      if ($('#exp-modal')) renderExpModal();
+    }
+  }
+
+  async function settleSplit(person) {
+    const ids = db.splits.filter(b => openDebts(b).some(d => d.person === person)).map(b => b.id);
+    if (!ids.length) return;
+    const net = (splitBalances(db.splits).find(r => r.person === person) || { net: 0 }).net;
+    const ok = await confirmDialog({ title: tr('Settle with {name}?', { name: person }), message: tr('{n} bill(s) will be marked as paid back. Net amount: {amount}.', { n: ids.length, amount: money(Math.abs(net)) }), confirmLabel: tr('Settle'), danger: false });
+    if (!ok) return;
+    if (commit(() => {
+      db.splits = db.splits.map(b => (!ids.includes(b.id) ? b : { ...b, shares: b.shares.map(h => ((b.payer ? !h.name && b.payer === person : h.name === person) ? { ...h, paid: true } : h)) }));
+    })) { refreshSpending(); toast(tr('Settled')); }
+  }
+
   function expenseStats() {
     const today = todayISO();
     const ym = monthOf(today);
     const dim = daysInMonth(ym);
     const day = Number(today.slice(8));
-    const spent = sumAmt(db.expenses.filter(e => monthOf(e.date) === ym));
-    const budget = Number(db.budget.amount) || 0;
+    const ex = walletExp(db.expenses);
+    const spent = sumAmt(ex.filter(e => monthOf(e.date) === ym));
+    const budget = Number(wBudget(curWallet()).amount) || 0;
     const left = r2c(budget - spent);
     const daysLeft = dim - day + 1; // today counts
     const endISO = `${ym}-${pad(dim)}`;
     const pym = (([y, m]) => m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`)(ym.split('-').map(Number));
-    const prevSame = sumAmt(db.expenses.filter(e => monthOf(e.date) === pym && Number(e.date.slice(8)) <= day));
+    const prevSame = sumAmt(ex.filter(e => monthOf(e.date) === pym && Number(e.date.slice(8)) <= day));
     const bills = r2c(db.renewals
       .filter(r => r.status === 'active' && !r.isTrial && Number(r.amount) > 0)
       .reduce((t, r) => t + occurrences(r, today, endISO).length * Number(r.amount), 0));
     return {
       today, ym, dim, day, spent, budget, left, daysLeft, bills, prevSame,
-      todaySum: sumAmt(db.expenses.filter(e => e.date === today)),
+      todaySum: sumAmt(ex.filter(e => e.date === today)),
       perDay: left > 0 ? left / daysLeft : 0,
       avg: spent / day
     };
@@ -1065,7 +1451,7 @@
 
   function expenseRow(x, showDay = true) {
     return `<div class="ev-row exp-row">
-      <span class="nm"><small class="exp-day">${showDay ? esc(dayLabel(x.date)) + ' &middot; ' : ''}${catOf(x).i} ${esc(tr(catOf(x).en))}</small>${x.note ? esc(x.note) : `<span class="muted">${esc(tr('No note'))}</span>`}</span>
+      <span class="nm"><small class="exp-day">${showDay ? esc(dayLabel(x.date)) + ' &middot; ' : ''}${catOf(x).i} ${esc(tr(catOf(x).en))}${curWallet() === 'all' && hasWallets() ? ' &middot; ' + esc(walletName(wOf(x))) : ''}${x.split ? ' &middot; ' + esc(tr('My share')) : ''}${x.who ? ' &middot; ' + esc(x.who) : ''}</small>${x.note ? esc(x.note) : `<span class="muted">${esc(tr('No note'))}</span>`}</span>
       <span class="ev-r"><b>${esc(money(x.amount))}</b>
         <button type="button" class="icon-btn" data-action="exp-del" data-id="${esc(x.id)}" aria-label="${esc(tr('Delete'))}">&times;</button></span>
     </div>`;
@@ -1076,7 +1462,7 @@
 
   // Pie of how the monthly budget is planned across categories, with what is already spent in each.
   function budgetPlanHtml(s) {
-    const caps = (db.budget && db.budget.caps) || {};
+    const caps = wBudget(curWallet()).caps || {};
     const capRows = expCats().filter(c => caps[c.k] > 0).map(c => ({ c, v: caps[c.k] }));
     if (!s.budget && !capRows.length) return '';
     const title = tr('Budget plan this month');
@@ -1091,14 +1477,21 @@
     const capsTotal = r2c(capRows.reduce((t, r) => t + r.v, 0));
     const free = Math.max(0, r2c(s.budget - capsTotal));
     const total = capsTotal + free;
-    const spentBy = new Map(expCatTotals(db.expenses.filter(e => monthOf(e.date) === s.ym)).map(r => [r.c.k, r.total]));
+    const spentBy = new Map(expCatTotals(walletExp(db.expenses).filter(e => monthOf(e.date) === s.ym)).map(r => [r.c.k, r.total]));
     const pal = window.SHI.pal;
     const mny = n => (Number.isInteger(n) ? `${CURRENCY} ${n.toLocaleString('en-US')}` : money(n));
     const slices = capRows.map(r => ({ v: r.v, sp: spentBy.get(r.c.k) || 0, k: r.c.ci }));
     if (free > 0) slices.push({ v: free, sp: 0, plain: true, color: 'var(--track)' });
     const pct = v => Math.round(v / total * 100);
+    if (curWallet() !== 'all') {
+      const note = s.budget > 0 && capsTotal > s.budget ? `<p class="panel-note warn">${esc(tr('Limits add up to {amount}, more than your budget.', { amount: money(capsTotal) }))}</p>` : '';
+      return `<div class="plan plan-lite"><div class="plan-head"><h4>${esc(title)}</h4><button type="button" class="link-btn" data-action="budget-set" data-caps="1">${esc(tr('Edit limits'))}</button></div>
+        ${capRows.map(r => { const sp = spentBy.get(r.c.k) || 0; return `<div class="plan-row"><span class="cat-n"><i class="sw" style="background:${pal[r.c.ci % pal.length]}"></i>${r.c.i} ${esc(tr(r.c.en))}</span>
+          <span class="plan-v ${sp > r.v ? 'neg' : ''}"><b>${esc(money(sp))}</b> <small>/ ${esc(mny(r.v))}</small></span><span class="pbar ${sp > r.v ? 'over' : sp >= r.v * 0.8 ? 'warn' : ''}"><i style="width:${sp > 0 ? Math.max(3, Math.min(100, Math.round(sp / r.v * 100))) : 0}%;background:${pal[r.c.ci % pal.length]}"></i></span></div>`; }).join('')}
+        ${note}</div>`;
+    }
     return `<div class="plan"><h4>${esc(title)}</h4>
-      <div class="plan-wrap">${window.SHI.planPie(slices)}<div class="plan-rows">
+      <div class="plan-wrap">${curWallet() === 'all' ? window.SHI.planPie(slices) : ''}<div class="plan-rows">
         ${capRows.map(r => { const sp = spentBy.get(r.c.k) || 0; return `<div class="plan-row"><span class="cat-n"><i class="sw" style="background:${pal[r.c.ci % pal.length]}"></i>${r.c.i} ${esc(tr(r.c.en))}</span>
           <span class="plan-v"><b>${esc(mny(r.v))}</b> <small>${pct(r.v)}%</small><em class="${sp > r.v ? 'neg' : ''}">${esc(tr('Spent {amount}', { amount: money(sp) }))}</em></span><span class="pbar ${sp > r.v ? 'over' : sp >= r.v * 0.8 ? 'warn' : ''}"><i style="width:${sp > 0 ? Math.max(2, Math.min(100, Math.round(sp / r.v * 100))) : 0}%;min-width:${sp > 0 ? 6 : 0}px;background:${pal[r.c.ci % pal.length]}"></i></span></div>`; }).join('')}
         ${free > 0 ? `<div class="plan-row"><span class="cat-n"><i class="sw" style="background:var(--track);border:1px solid var(--line)"></i>${esc(tr('Not planned'))}</span><span class="plan-v"><b>${esc(mny(free))}</b> <small>${pct(free)}%</small></span></div>` : ''}
@@ -1110,29 +1503,74 @@
   // Expense entry form. id is 'exp-form' on the Budget page and 'qa-exp' inside the Quick Add dialog.
   const expFormHtml = (id, today) => `
       <form id="${id}" class="exp-form" autocomplete="off">
+        <div class="exp-top">
+          <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="99999999" placeholder="${esc(tr('Amount'))} (${CURRENCY})" aria-label="${esc(tr('Amount'))}" required>
+          <button type="submit" class="btn primary exp-add" aria-label="${esc(tr('Add spending'))}" title="${esc(tr('Add spending'))}">+</button>
+        </div>
         <div class="cat-pick" role="radiogroup" aria-label="${esc(tr('Category'))}">${expCats().map(c =>
           `<label class="cat-chip"><input type="radio" name="cat" value="${c.k}" ${c.k === selCat() ? 'checked' : ''}><span>${c.i} ${esc(tr(c.en))}</span></label>`).join('')}</div>
-        <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="99999999" placeholder="${esc(tr('Amount'))} (${CURRENCY})" aria-label="${esc(tr('Amount'))}" required>
         <input name="note" type="text" maxlength="60" placeholder="${esc(tr('Spent on what? (optional)'))}" aria-label="${esc(tr('Spent on what? (optional)'))}">
         <input name="date" type="date" value="${today}" aria-label="${esc(tr('Date'))}" required>
+        ${hasWallets() ? `<select name="wallet" aria-label="${esc(tr('Wallet'))}">${walletList().map(w => `<option value="${esc(w.id)}" ${w.id === editWallet() ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>` : ''}
+        ${famWallet() ? `<select name="who" aria-label="${esc(tr('Who spent?'))}" ${famOf(editWallet()) ? '' : 'hidden'}>${whoOpts(editWallet())}</select>` : ''}
         <label class="check rep-chk"><input type="checkbox" name="rep"> <span>${esc(tr('Repeat every month'))}</span></label>
-        <button type="submit" class="btn primary">${esc(tr('Add spending'))}</button>
       </form>`;
 
+  // Spending by wallet (All view): every wallet is listed with its own budget; the bar fills against that budget.
+  function walletSplitHtml(ym) {
+    const pal = window.SHI.pal, by = new Map();
+    db.expenses.filter(e => monthOf(e.date) === ym).forEach(e => { const k = wOf(e); by.set(k, r2c((by.get(k) || 0) + (Number(e.amount) || 0))); });
+    const ids = [...walletList().map(w => w.id), AA];
+    const tot = r2c(ids.reduce((t, id) => t + (by.get(id) || 0), 0));
+    return `<div class="cat-bd"><h4>${esc(tr('Spending by wallet'))}</h4><div class="cat-rows">${ids.map((id, i) => {
+      const v = by.get(id) || 0, bud = id === AA ? 0 : Number(wBudget(id).amount) || 0, over = bud > 0 && v > bud;
+      const w = bud > 0 ? Math.min(100, Math.round(v / bud * 100)) : (tot ? Math.round(v / tot * 100) : 0);
+      const small = bud > 0 ? '/ ' + esc(money(bud)) : (tot ? Math.round(v / tot * 100) + '%' : '');
+      return `<div class="cat-row"><span class="cat-n"><i class="sw" style="background:${v > 0 ? pal[i % pal.length] : 'var(--track)'}"></i>${esc(walletName(id))}</span>
+        <span class="cat-bar ${over ? 'over' : ''}"><i style="width:${v > 0 ? Math.max(w, 3) : 0}%"></i></span>
+        <span class="cat-v ${over ? 'neg' : ''}">${esc(money(v))} <small>${small}</small></span></div>`;
+    }).join('')}</div>${tot ? '' : `<p class="panel-note">${esc(tr('No spending logged yet this month.'))}</p>`}</div>`;
+  }
+
+  // Pie of this month's spending: by wallet in the All view, by category inside one wallet.
+  // With nothing logged it still draws a faint ring (equal slices) so the spot never looks empty.
+  // cls: 'sp-d' (desktop, right column) or 'sp-m' (phone, under the numbers); CSS shows one of them.
+  function spendPieHtml(s, cls) {
+    const pal = window.SHI.pal, all = curWallet() === 'all';
+    const list = walletExp(db.expenses).filter(e => monthOf(e.date) === s.ym);
+    let rows;
+    if (all) {
+      const by = new Map();
+      list.forEach(e => { const k = wOf(e); by.set(k, r2c((by.get(k) || 0) + (Number(e.amount) || 0))); });
+      rows = [...walletList().map(w => w.id), AA].map((id, i) => ({ nm: esc(walletName(id)), v: by.get(id) || 0, k: i }));
+    } else {
+      const by = new Map(expCatTotals(list).map(r => [r.c.k, r.total]));
+      rows = expCats().map(c => ({ nm: `${c.i} ${esc(tr(c.en))}`, v: by.get(c.k) || 0, k: c.ci }));
+    }
+    const tot = r2c(rows.reduce((t, r) => t + r.v, 0)), ghost = tot <= 0;
+    const shown = ghost ? rows : rows.filter(r => r.v > 0).sort((a, b) => b.v - a.v);
+    return `<div class="sp-card ${cls}"><h4>${esc(tr(all ? 'Spending by wallet' : 'Where it went this month'))}</h4>
+      <div class="sp-wrap">${window.SHI.spendDonut(shown, ghost, esc(money(tot)))}
+        <div class="sp-leg">${shown.map(r => `<div class="sp-li"><span class="cat-n"><i class="sw" style="background:${pal[r.k % pal.length]};${ghost ? 'opacity:.35' : ''}"></i>${r.nm}</span>${ghost ? '' : `<span class="sp-pc">${Math.round(r.v / tot * 100)}%</span>`}</div>`).join('')}</div></div>
+      ${ghost ? `<p class="panel-note">${esc(tr('No spending logged yet this month.'))}</p>` : ''}</div>`;
+  }
+
   function budgetHtml(limit = 5) {
+    if (!activeWallets().length) return `${walletBarHtml()}<p class="panel-note">${esc(tr('Pick the wallets you want to use. You can add more any time.'))}</p><button type="button" class="btn" data-action="wallet-add">+ ${esc(tr('Add wallet'))}</button>`;
+    if (curWallet() === AA) return `${walletBarHtml()}${splitPanelHtml()}`;
     const s = expenseStats();
     const has = s.budget > 0;
     const pct = has ? Math.round(s.spent / s.budget * 100) : 0;
     const tone = !has ? '' : s.spent > s.budget ? 'over' : pct >= 80 ? 'warn' : '';
-    const recent = sortedExpenses(db.expenses).slice(0, limit);
+    const recent = sortedExpenses(walletExp(db.expenses)).slice(0, limit);
     const diff = s.prevSame > 0 ? Math.round((s.spent - s.prevSame) / s.prevSame * 100) : null;
-    return `<div class="bd-grid"><div class="bd-l">
+    return `${walletBarHtml()}<div class="bd-grid"><div class="bd-l">
       <div class="bd-top">
         <div class="bd-main">
           <div class="bd-label">${esc(tr('Spent this month'))}</div>
-          <div class="bd-big">${esc(money(s.spent))}${has ? ` <small>/ ${esc(money(s.budget))}</small>` : ''}</div>
+          <div class="bd-big ${tone === 'over' ? 'over' : ''}">${esc(money(s.spent))}${has ? ` <small>/ ${esc(money(s.budget))}</small>` : ''}</div>
         </div>
-        ${has ? window.SHI.ring(pct, tone, pct + '%') : ''}<button type="button" class="btn small ghost" data-action="budget-set">${esc(tr(has ? 'Edit budget' : 'Set budget'))}</button>
+        ${has ? window.SHI.ring(pct, tone, pct + '%') : ''}${curWallet() === 'all' ? '' : `<button type="button" class="btn small ghost" data-action="budget-set">${esc(tr(has ? 'Edit budget' : 'Set budget'))}</button>`}
       </div>
       ${diff !== null ? `<p class="bd-cmp ${diff > 0 ? 'up' : 'down'}">${esc(tr('Vs same days last month'))}: <b>${diff > 0 ? '+' : ''}${diff}%</b> (${esc(money(s.prevSame))})</p>` : ''}
       <div class="bd-stats">
@@ -1140,22 +1578,24 @@
         <div><span>${esc(tr('Can spend per day'))}</span><b>${has ? esc(money(s.perDay)) : '-'}</b></div>
         <div><span>${esc(tr('Daily average'))}</span><b>${esc(money(s.avg))}</b></div>
       </div>
-      ${budgetPlanHtml(s)}
-      ${Object.values((db.budget && db.budget.caps) || {}).some(v => v > 0) ? '' : catBreakdownHtml(db.expenses.filter(e => monthOf(e.date) === s.ym), tr('Where it went this month'))}
+      ${spendPieHtml(s, curWallet() === 'all' ? 'sp-m' : 'sp-l')}
+      ${famBreakdownHtml(walletExp(db.expenses).filter(e => monthOf(e.date) === s.ym))}
+      ${curWallet() === 'all' ? walletSplitHtml(s.ym) : budgetPlanHtml(s)}
+      ${Object.values(wBudget(curWallet()).caps || {}).some(v => v > 0) ? '' : catBreakdownHtml(walletExp(db.expenses).filter(e => monthOf(e.date) === s.ym), tr('Where it went this month'), true)}
       ${has ? '' : `<p class="panel-note">${esc(tr('Set a monthly budget to see how much you can spend each day.'))}</p>`}
       ${s.bills > 0 ? `<p class="panel-note">${esc(tr('Bills & subscriptions still due this month: {amount} (not counted above)', { amount: money(s.bills) }))}</p>` : ''}
       </div><div class="bd-r">
-      ${expFormHtml('exp-form', s.today)}
-      ${recent.length ? `<div class="exp-list">${recent.map(x => expenseRow(x)).join('')}</div>
+      ${curWallet() === 'all' ? spendPieHtml(s, 'sp-d') + budgetPlanHtml(s) : expFormHtml('exp-form', s.today)}
+      ${curWallet() === 'all' ? '' : recent.length ? `<div class="exp-list">${recent.map(x => expenseRow(x)).join('')}</div>
         <button type="button" class="link-btn" data-action="exp-all">${esc(tr('See all spending'))}</button>`
-        : `<p class="panel-note">${esc(tr('No spending logged yet. Add what you spent today.'))}</p>`}
+        : `<p class="panel-note">${esc(tr(curWallet() === 'all' ? 'No spending logged yet.' : 'No spending logged yet. Add what you spent today.'))}</p>`}
       </div></div>`;
   }
 
   // Category rows inside the budget form: limit boxes, remove buttons, add-category box.
   function capsInnerHtml(vals) {
     vals = vals || {};
-    const caps = db.budget.caps || {};
+    const caps = wBudget(editWallet()).caps || {};
     const rows = expCats().map(c => {
       const v = vals['cap_' + c.k] != null ? vals['cap_' + c.k] : (caps[c.k] || '');
       return `<div class="cap-row"><span class="cap-n">${c.i} ${esc(tr(c.en))}</span><div class="cap-r"><div class="stepper small"><button type="button" class="step-btn" data-step="-1" data-for="cap_${c.k}" aria-label="${esc(tr('Subtract'))}">&minus;</button><input name="cap_${c.k}" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(String(v))}" placeholder="-"><button type="button" class="step-btn" data-step="1" data-for="cap_${c.k}" aria-label="${esc(tr('Add'))}">+</button></div>${c.k !== 'other' ? `<button type="button" class="icon-btn cap-x" data-cat-del="${c.k}" aria-label="${esc(tr('Remove category'))}">&times;</button>` : '<span class="cap-x-ph"></span>'}</div></div>`;
@@ -1170,9 +1610,11 @@
   }
 
   function openBudgetForm(openCaps) {
-    const cur = Number(db.budget.amount) || 0;
+    const WID = editWallet();
+    const cur = Number(wBudget(WID).amount) || 0;
+    const RECS = (db.budget.recurring || []).filter(r => (r.wallet || MAIN) === WID);
     const dim = daysInMonth(monthOf(todayISO()));
-    openModal(tr('Monthly budget'), `
+    openModal(tr('Monthly budget') + (hasWallets() ? ' \u00b7 ' + walletName(WID) : ''), `
       <form id="bd-form">
         <div class="field step-bar"><span>${esc(tr('Amount to add or subtract each tap'))} (${CURRENCY})</span>
           <input id="bd-step" type="number" inputmode="decimal" min="0.01" step="any" value="100" aria-label="${esc(tr('Amount to add or subtract each tap'))}"></div>
@@ -1183,8 +1625,8 @@
             <button type="button" class="step-btn" data-step="1" data-for="amount" aria-label="${esc(tr('Add'))}">+</button>
           </div></div>
         <p class="card-sub" id="bd-hint"></p>
-        <details class="caps" ${Object.keys(db.budget.caps || {}).length || openCaps ? 'open' : ''}><summary>${esc(tr('Limit per category (optional)'))}</summary><div id="caps-inner">${capsInnerHtml()}</div><p class="card-sub" id="bd-alloc"></p></details>
-        ${(db.budget.recurring || []).length ? `<h4 class="rec-h">${esc(tr('Repeats every month'))}</h4>${db.budget.recurring.map(r => `<div class="rec-row"><span>${catOf(r).i} ${esc(r.note || tr(catOf(r).en))} &middot; ${esc(tr('Day {n}', { n: r.day }))}</span><b>${esc(money(r.amount))}</b><button type="button" class="icon-btn" data-rec-del="${esc(r.id)}" aria-label="${esc(tr('Delete'))}">&times;</button></div>`).join('')}` : ''}
+        <details class="caps" ${Object.keys(wBudget(WID).caps || {}).length || openCaps ? 'open' : ''}><summary>${esc(tr('Limit per category (optional)'))}</summary><div id="caps-inner">${capsInnerHtml()}</div><p class="card-sub" id="bd-alloc"></p></details>
+        ${RECS.length ? `<h4 class="rec-h">${esc(tr('Repeats every month'))}</h4>${RECS.map(r => `<div class="rec-row"><span>${catOf(r).i} ${esc(r.note || tr(catOf(r).en))} &middot; ${esc(tr('Day {n}', { n: r.day }))}</span><b>${esc(money(r.amount))}</b><button type="button" class="icon-btn" data-rec-del="${esc(r.id)}" aria-label="${esc(tr('Delete'))}">&times;</button></div>`).join('')}` : ''}
         <button type="submit" class="btn primary block">${esc(tr('Save'))}</button>
         ${cur ? `<button type="button" class="btn ghost block" data-bd="clear" style="margin-top:8px">${esc(tr('Remove budget'))}</button>` : ''}
       </form>`, root => {
@@ -1252,7 +1694,7 @@
       });
       hint(); alloc();
       const save = (amount, caps) => {
-        if (commit(() => { db.budget = { ...db.budget, amount, caps, updatedAt: new Date().toISOString() }; })) {
+        if (commit(() => { setWalletBudget(WID, { amount, caps }); })) {
           closeModal();
           refreshSpending();
           toast(tr(amount > 0 ? 'Budget saved' : 'Budget removed'));
@@ -1273,7 +1715,7 @@
 
   // Full list for one month, grouped by day, with a delete button on every row.
   function expModalHtml(ym) {
-    const list = sortedExpenses(db.expenses.filter(e => monthOf(e.date) === ym));
+    const list = sortedExpenses(walletExp(db.expenses).filter(e => monthOf(e.date) === ym));
     const cur = monthOf(todayISO());
     const days = ym === cur ? Number(todayISO().slice(8)) : daysInMonth(ym);
     const total = sumAmt(list);
@@ -1425,6 +1867,13 @@
     }
   });
 
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (!el.matches || !el.matches('.exp-form select[name="wallet"]')) return;
+    const who = el.form && el.form.elements.who;
+    if (who) { who.hidden = !famOf(el.value); who.innerHTML = whoOpts(el.value); }
+  });
+
   // Diary date box: load the entry of the chosen day so it can be changed.
   document.addEventListener('change', e => {
     const el = e.target;
@@ -1454,10 +1903,14 @@
     const date = /^\d{4}-\d{2}-\d{2}$/.test(f.date || '') ? f.date : todayISO();
     const cat = expCats().some(c => c.k === f.cat) ? f.cat : 'other';
     ui.lastCat = cat;
+    const wal = walletList().some(w => w.id === f.wallet) ? f.wallet : editWallet();
     const rid = f.rep ? uid() : '';
+    const wf = wal !== MAIN ? { wallet: wal } : {};
+    const fw = famOf(wal);
+    if (fw && fw.members.includes(f.who)) { wf.who = f.who; ui.lastWho = f.who; }
     if (commit(() => {
-      if (rid) db.budget = { ...db.budget, recurring: [...(db.budget.recurring || []), { id: rid, amount, note, cat, day: Number(date.slice(8)), start: monthOf(date) }], updatedAt: new Date().toISOString() };
-      db.expenses.push({ id: rid ? `rx-${rid}-${monthOf(date)}` : uid(), date, amount, note, cat, ...(rid ? { rec: 1 } : {}), createdAt: new Date().toISOString() });
+      if (rid) db.budget = { ...db.budget, recurring: [...(db.budget.recurring || []), { id: rid, ...wf, amount, note, cat, day: Number(date.slice(8)), start: monthOf(date) }], updatedAt: new Date().toISOString() };
+      db.expenses.push({ id: rid ? `rx-${rid}-${monthOf(date)}` : uid(), date, amount, note, cat, ...wf, ...(rid ? { rec: 1 } : {}), createdAt: new Date().toISOString() });
     })) {
       if (qa) closeModal();
       refreshSpending();
@@ -1471,7 +1924,7 @@
 
   function renderBudget() {
     const el = $('#budget');
-    if (el) el.innerHTML = `<section class="panel p-bd"><h3>${esc(tr('Daily spending & budget'))}</h3>${budgetHtml(8)}</section>`;
+    if (el) el.innerHTML = `<section class="panel p-bd"><h3>${esc(tr('Wallet'))}</h3>${budgetHtml(8)}</section>`;
   }
   const refreshSpending = () => { renderBudget(); renderHome(); };
 
@@ -2506,6 +2959,7 @@
       assets: clean(p.assets),
       renewals: clean(p.renewals),
       expenses: clean(p.expenses).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && Number(x.amount) > 0),
+      splits: clean(p.splits),
       schedule: clean(p.schedule).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && typeof x.title === 'string' && x.title),
       habits: clean(p.habits).filter(x => typeof x.name === 'string' && x.name).map(x => ({ ...x, dates: (Array.isArray(x.dates) ? x.dates : []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) })),
       todos: clean(p.todos).filter(x => typeof x.title === 'string' && x.title),
@@ -2514,6 +2968,7 @@
       work: clean(p.work).filter(x => typeof x.title === 'string' && x.title),
       trash: clean(p.trash).filter(x => x.rec && x.coll),
       budget: p.budget,
+      wallets: p.wallets,
       custom: { assetCats: strs(p.custom && p.custom.assetCats), hiddenCats: strs(p.custom && p.custom.hiddenCats) }
     });
     scrubOldData(next);
@@ -2737,7 +3192,7 @@
       for (let n = 0; n < 36 && ym <= cur; n++) {
         const id = `rx-${r.id}-${ym}`, date = `${ym}-${pad(Math.min(r.day, daysInMonth(ym)))}`;
         if (date <= today && !db.expenses.some(e => e.id === id) && !(db.deleted && db.deleted[id]))
-          add.push({ id, date, amount: r.amount, note: r.note || '', cat: r.cat, rec: 1, createdAt: new Date().toISOString() });
+          add.push({ id, date, amount: r.amount, note: r.note || '', cat: r.cat, ...(r.wallet ? { wallet: r.wallet } : {}), ...(r.who ? { who: r.who } : {}), rec: 1, createdAt: new Date().toISOString() });
         const [y, m] = ym.split('-').map(Number);
         ym = m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
       }
@@ -3301,9 +3756,15 @@
     },
     'j-today': () => { ui.jDate = null; ui.jEdit = null; renderDaily(); },
     'j-del': el => { if (ui.jEdit === el.dataset.id) ui.jEdit = null; if (removeRecord('journal', el.dataset.id, 'Diary entry')) { renderDaily(); renderHome(); } },
-    'budget-set': el => openBudgetForm(el.dataset.caps === '1'),
+    'wallet-pick': el => setWallet(el.dataset.id),
+    'wallet-new': () => openWalletForm(''),
+    'wallet-family': () => addFamilyWallet(),
+    'wallet-add': () => openWalletPicker(),
+    'wallet-edit': el => (el.dataset.id === AA ? removeBuiltin(AA) : openWalletForm(el.dataset.id)),
+    'budget-set': el => { if (curWallet() === 'all') { toast(tr('Pick one wallet to edit its budget')); return; } openBudgetForm(el.dataset.caps === '1'); },
     'budget-suggest': () => {
-      const total = Math.round(Number(db.budget.amount) || 0);
+      if (curWallet() === 'all') { toast(tr('Pick one wallet to edit its budget')); return; }
+      const total = Math.round(Number(wBudget(editWallet()).amount) || 0);
       if (!(total > 0)) return;
       const caps = {};
       let used = 0;
@@ -3311,7 +3772,7 @@
       list.slice(0, -1).forEach(c => { const v = Math.round(total * w(c) / wt); caps[c.k] = v; used += v; });
       caps[list[list.length - 1].k] = Math.max(0, total - used);
       Object.keys(caps).forEach(k => { if (!(caps[k] > 0)) delete caps[k]; });
-      if (commit(() => { db.budget = { ...db.budget, caps, updatedAt: new Date().toISOString() }; })) {
+      if (commit(() => { setWalletBudget(editWallet(), { caps }); })) {
         refreshSpending();
         toast(tr('Suggested split applied. Tap Edit limits to change it.'), { ms: 4000 });
       }
@@ -3323,7 +3784,13 @@
       ui.expMonth = next;
       renderExpModal();
     },
+    'split-new': () => openSplitForm(),
+    'split-all': () => openSplitList(),
+    'split-open': el => openSplitBill(el.dataset.id),
+    'split-settle': el => settleSplit(el.dataset.name),
     'exp-del': el => {
+      const ex = db.expenses.find(x => x.id === el.dataset.id);
+      if (ex && ex.split && db.splits.some(b => b.id === ex.split)) { openSplitBill(ex.split); return; }
       if (removeRecord('expenses', el.dataset.id, 'Spending')) {
         refreshSpending();
         if ($('#exp-modal')) renderExpModal();
@@ -3562,7 +4029,7 @@
           <span class="pill">${IC('doc')} ${esc(tr('Notes'))}</span>
           <span class="pill">${IC('bell')} ${esc(tr('Bills & Dates'))}</span>
           <span class="pill">${IC('box')} ${esc(tr('My Items'))}</span>
-          <span class="pill">${IC('wallet')} ${esc(tr('Daily Budget'))}</span>
+          <span class="pill">${IC('wallet')} ${esc(tr('Wallet'))}</span>
           <span class="pill">${IC('user')} ${esc(tr('Office Team'))}</span>
         </div>`
     },
@@ -4028,7 +4495,7 @@
 
   // Trash: deleted records wait here for 30 days (they sync like any other data).
   const TRASH_DAYS = 30;
-  const TRASH_KIND = { assets: 'Item', renewals: 'Bill or date', expenses: 'Spending', schedule: 'Schedule item', habits: 'Habit', todos: 'To-do', journal: 'Diary entry', notes: 'Note', work: 'Task' };
+  const TRASH_KIND = { assets: 'Item', renewals: 'Bill or date', expenses: 'Spending', splits: 'Split bill', schedule: 'Schedule item', habits: 'Habit', todos: 'To-do', journal: 'Diary entry', notes: 'Note', work: 'Task' };
   const recName = (coll, r) => String(r.title || r.name || r.text || (r.body ? String(r.body).split('\n')[0] : '') || r.note || (coll === 'expenses' ? money(r.amount) : '') || r.date || '').slice(0, 60);
   function purgeTrash() {
     const cut = Date.now() - TRASH_DAYS * DAY_MS;
@@ -4052,7 +4519,7 @@
         if (!b) return;
         const t = (db.trash || []).find(x => x.id === b.dataset.id);
         if (b.dataset.tr === 'restore' && t) {
-          if (commit(() => { if (db[t.coll] && !db[t.coll].some(x => x.id === t.rec.id)) db[t.coll].push(t.rec); db.trash = db.trash.filter(x => x.id !== t.id); })) {
+          if (commit(() => { if (db[t.coll] && !db[t.coll].some(x => x.id === t.rec.id)) db[t.coll].push(t.rec); if (t.coll === 'splits') syncSplitExp(t.rec); db.trash = db.trash.filter(x => x.id !== t.id); })) {
             toast(tr('{label} restored', { label: kind(t) }));
             renderAll(); closeModal(); openTrash();
           }
@@ -4122,7 +4589,7 @@
     const spent = sumAmt(exp);
     const paidList = db.renewals.flatMap(r => (r.history || []).filter(h => inP(h.date)).map(h => ({ title: r.title, date: h.date, amount: Number(h.amount) || 0 })));
     const paid = r2c(paidList.reduce((s, x) => s + x.amount, 0));
-    const lim = Number(db.budget && db.budget.amount) || 0;
+    const lim = Number(wBudget('all').amount) || 0;
     const label = mode === 'month' ? parseISO(ym + '-01').toLocaleDateString(LOCALE(), { month: 'long', year: 'numeric' }) : y;
     const stat = (l, v, sub) => `<div class="stat"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${sub ? `<small class="muted">${esc(sub)}</small>` : ''}</div>`;
     let h = `<div class="sum-mode"><button type="button" class="btn small ${mode === 'month' ? '' : 'ghost'}" data-sm="month">${esc(tr('Month'))}</button><button type="button" class="btn small ${mode === 'year' ? '' : 'ghost'}" data-sm="year">${esc(tr('Year'))}</button></div>

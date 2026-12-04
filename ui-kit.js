@@ -121,7 +121,21 @@
     return '<svg class="pie" viewBox="0 0 100 100" aria-hidden="true">' + out + '</svg>';
   }
 
-  window.SHI = { planPie: planPie, ic: ic, face: face, art: art, ring: ring, donut: donut, pal: PAL };
+  // Spending donut with a label in the middle. ghost = faint placeholder with equal slices (nothing logged yet).
+  // rows = [{v, k}] (k = palette index). centre = HTML text.
+  function spendDonut(rows, ghost, centre) {
+    var n = rows.length, tot = ghost ? n : rows.reduce(function (s, r) { return s + r.v; }, 0);
+    if (!n || !tot) return '';
+    var r = 36, c = 2 * Math.PI * r, off = 0, gap = n > 1 ? 1.2 : 0;
+    var seg = rows.map(function (x) {
+      var len = (ghost ? 1 : x.v) / tot * c, vis = Math.max(0.01, len - gap);
+      var s = '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + PAL[x.k % PAL.length] + '" stroke-opacity="' + (ghost ? 0.28 : 1) + '" stroke-width="16" stroke-dasharray="' + vis.toFixed(2) + ' ' + (c - vis).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 50 50)"/>';
+      off += len; return s;
+    }).join('');
+    return '<div class="sp-donut' + (ghost ? ' ghost' : '') + '"><svg viewBox="0 0 100 100" aria-hidden="true">' + seg + '</svg><b>' + centre + '</b></div>';
+  }
+
+  window.SHI = { spendDonut: spendDonut, planPie: planPie, ic: ic, face: face, art: art, ring: ring, donut: donut, pal: PAL };
   document.querySelectorAll('[data-ic]').forEach(function (el) { el.innerHTML = ic(el.getAttribute('data-ic')); });
 })();
 

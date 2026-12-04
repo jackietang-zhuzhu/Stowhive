@@ -104,6 +104,30 @@
     'No requests waiting.': '没有待审批的申请。',
     'You have no open requests.': '你没有进行中的申请。',
     'Pending': '待审批',
+    'Cancel': '取消',
+    'Comments': '留言',
+    'Post': '发送',
+    'edited': '已编辑',
+    'Write a comment... type @ to mention': '写留言…输入 @ 可以提到某人',
+    'Only the owner and approvers can comment.': '只有负责人和审批人可以留言。',
+    'No comments yet.': '还没有留言。',
+    'Comment posted': '留言已发送',
+    'Delete this comment?': '删除这条留言？',
+    'Comments need a new table. Run comments.sql in Supabase.': '留言功能需要新建数据表，请在 Supabase 里运行 comments.sql。',
+    'To approve': '待我审批',
+    'My pending': '我的待审批',
+    'New this week': '本周新增',
+    'Needs your attention': '需要你处理',
+    'Waiting for your approval': '等你审批',
+    'Nothing waiting for you': '目前没有需要你处理的事项',
+    'Recent activity': '最近动态',
+    'No activity yet': '还没有动态',
+    'Last activity': '最近动态',
+    'just now': '刚刚',
+    '{n}m ago': '{n} 分钟前',
+    '{n}h ago': '{n} 小时前',
+    '{n}d ago': '{n} 天前',
+    '{n} pending': '{n} 个待审批',
     'Rejected': '已驳回',
     'Approve': '批准',
     'Reject': '驳回',
@@ -383,11 +407,12 @@
   /* ---------------- state ---------------- */
   const S = {
     uid: null, tab: 'data', gid: null, tid: null, q: '', view: 'board', gb: null, pf: [], flt: {}, sw: '', cal: null, day: null, all: null, etbl: false, egrp: false, preset: null, mq: '', mrf: '', mtab: 'current', fq: '', ft: '', tprefix: '',
+    cm: { list: [], loaded: false, missing: false, sig: '' }, cmEdit: null, cmPick: {},
     groups: [], mine: [], members: [], invites: [], tables: [], rows: [],
     cols: [], tname: '', colsFor: null, loading: false, loaded: 0, err: ''
   };
   let dragId = null;
-  const resetState = () => Object.assign(S, { gid: null, tid: null, mq: '', mrf: '', mtab: 'current', groups: [], mine: [], members: [], invites: [], tables: [], rows: [], colsFor: null, loaded: 0, err: '', q: '', tab: 'data', pf: [], flt: {}, sw: '', cal: null, day: null, all: null });
+  const resetState = () => Object.assign(S, { cm: { list: [], loaded: false, missing: false, sig: '' }, cmEdit: null, cmPick: {}, gid: null, tid: null, mq: '', mrf: '', mtab: 'current', groups: [], mine: [], members: [], invites: [], tables: [], rows: [], colsFor: null, loaded: 0, err: '', q: '', tab: 'data', pf: [], flt: {}, sw: '', cal: null, day: null, all: null });
 
   const cl = () => window.SHCloud && window.SHCloud.client;
   const me = () => (window.SHCloud && window.SHCloud.user) || (S.pre ? { id: S.pre.uid, email: S.pre.email } : null);
@@ -508,7 +533,7 @@
       await loadGroup(pre);
     } catch (e) { S.err = errMsg(e); }
     S.loading = false; S.loaded = Date.now();
-    if (!S.err) saveCache(u);
+    if (!S.err) { saveCache(u); loadComments(); }
     if (!quiet || before !== JSON.stringify([S.groups, S.members, S.tables, S.rows]) || S.err) render();
   }
   async function loadGroup(pre) {
@@ -544,7 +569,7 @@
     const root = $('#team'); if (!root) return;
     const swap = S.swap; S.swap = false; /* hive / table switch: play a short slide-in */
     const tt = $('#tm-top-title'); if (tt) tt.textContent = T('Office Team');
-    root.innerHTML = `<div class="panel tm-panel${swap ? ' tm-swap' : ''}">${html()}</div>`; renderNav();
+    root.innerHTML = `<div class="panel tm-panel${swap ? ' tm-swap' : ''}">${html()}</div>`; renderNav(); updateNavDots();
   }
 
   function html() {
@@ -555,7 +580,7 @@
     if (!me()) {
       return head + empty(T('Sign in to use the Office Team'), `<p class="muted">${esc(T('Hives sync through your online account, so your colleagues see the same data.'))}</p>${btn('signin', 'Sign in', '')}`);
     }
-    let out = S.mine.length ? `<div class="tm-crumb">${S.pick ? '<span></span>' : `<button type="button" class="tm-crumb-link" data-tm="pick-open">&lsaquo; ${esc(T('All hives'))}</button>`}<div class="tm-top-actions">${btn('refresh', 'Refresh', 'small ghost')}${btn('gnew', 'New hive', 'small ghost')}</div></div>` : head;
+    let out = S.mine.length ? `<div class="tm-crumb">${S.pick ? '<span></span>' : `<button type="button" class="tm-crumb-link" data-tm="pick-open">&lsaquo; ${esc(T('All hives'))}</button>`}<div class="tm-top-actions">${btn('refresh', 'Refresh', 'small ghost')}</div></div>` : head;
     if (S.err) out += `<div class="empty"><p>${esc(S.err)}</p></div>`;
     out += S.invites.map(inviteBanner).join('');
     if (S.loading && !S.groups.length) return out + empty(T('Loading...'));
@@ -571,7 +596,7 @@
     if (can('columns')) tabs.push(['setup', T('Setup')]);
     if (!tabs.some(t => t[0] === S.tab)) S.tab = 'data';
     /* Jira-style header: one line with the space name, role and the section tabs */
-    out += `<div class="tm-chips tm-spacehead">${S.mine.map(x => nameBtn('gsel', x.name, x.id === S.gid, x.id, 'tm-sc')).join('')}<b class="tm-curspace">${esc((grp() || {}).name || '')}</b><span class="tm-st">${esc(T(ROLE_LABEL[role]))}</span>${isOwner() ? btn('grp-edit', 'Rename', 'small ghost') : ''}<div class="subtabs tm-stabs">${tabs.map(t => `<button type="button" class="subtab ${S.tab === t[0] ? 'active' : ''}" data-tm="stab" data-k="${t[0]}">${esc(t[1])}</button>`).join('')}</div></div>`;
+    out += `<div class="tm-chips tm-spacehead">${S.mine.map(x => nameBtn('gsel', x.name, x.id === S.gid, x.id, 'tm-sc')).join('')}<b class="tm-curspace">${esc((grp() || {}).name || '')}</b><span class="tm-st">${esc(T(ROLE_LABEL[role]))}</span>${isOwner() ? btn('grp-edit', 'Edit', 'small ghost') : ''}<div class="subtabs tm-stabs">${tabs.map(t => `<button type="button" class="subtab ${S.tab === t[0] ? 'active' : ''}" data-tm="stab" data-k="${t[0]}">${esc(t[1])}</button>`).join('')}</div></div>`;
     if (S.tables.length > 1) out += `<div class="tm-chips">${S.tables.map(t => nameBtn('tsel', t.name, t.id === S.tid, t.id)).join('')}</div>`;
     out += S.tab === 'data' ? dataHtml() : S.tab === 'requests' ? reqHtml() : S.tab === 'members' ? membersHtml() : setupHtml();
     const tb = table();
@@ -579,22 +604,170 @@
     return out;
   }
 
+  /* ---------------- Card comments with @mentions ----------------
+     Table: sh_team_comments (see comments.sql). Body text stores a mention as @[user-id], so renames never break it.
+     Only the owner and people with the Approve permission can write; everyone who can view the hive can read. */
+  const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+  const cmFor = rid => S.cm.list.filter(c => c.row_id === rid);
+  const cmSeenKey = () => 'stowhive.team.seen.' + ((me() || {}).id || '');
+  const cmSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(cmSeenKey()) || '[]')); } catch (e) { return new Set(); } };
+  function cmMarkSeen(ids) {
+    if (!ids.length) return;
+    const s = cmSeen(); ids.forEach(i => s.add(i));
+    try { localStorage.setItem(cmSeenKey(), JSON.stringify([...s].slice(-800))); } catch (e) { /* ignore */ }
+  }
+  function cmUnread() {
+    const u = me(); if (!u) return [];
+    const seen = cmSeen();
+    return S.cm.list.filter(c => c.author_id !== u.id && (c.mentions || []).includes(u.id) && !seen.has(c.id));
+  }
+  const cmUnreadFor = rid => cmUnread().filter(c => c.row_id === rid);
+  const cmMembers = gid => S.members.filter(m => m.group_id === gid && m.status === 'active' && m.user_id);
+  const cmNameOf = (gid, uid) => { const m = S.members.find(x => x.group_id === gid && x.user_id === uid); return m ? nameOf(m) : '?'; };
+  const cmAuthor = c => { const m = S.members.find(x => x.group_id === c.group_id && x.user_id === c.author_id); return m ? nameOf(m) : (c.author_name || '?'); };
+  const cmPlain = c => String(c.body || '').replace(new RegExp('@\\[(' + UUID + ')\\]', 'g'), (m, id) => '@' + cmNameOf(c.group_id, id));
+  const cmBodyHtml = c => esc(c.body).replace(new RegExp('@\\[(' + UUID + ')\\]', 'g'), (m, id) => `<span class="tm-men${me() && id === me().id ? ' me' : ''}">@${esc(cmNameOf(c.group_id, id))}</span>`).replace(/\n/g, '<br>');
+  const canComment = gid => { const g = S.groups.find(x => x.id === gid); return !!g && canApproveIn(g); };
+  const bubbleIc = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  const cmBadge = rid => {
+    const n = cmFor(rid).length, at = cmUnreadFor(rid).length;
+    return (n ? ` <span class="tm-cmn">${bubbleIc}${n}</span>` : '') + (at ? ` <span class="tm-atme">@${esc(T('You'))}</span>` : '');
+  };
+  function updateNavDots() {
+    const n = cmUnread().length;
+    document.querySelectorAll('.nav-btn[data-tab="team"], .nav-btn.nav-more').forEach(b => {
+      const ico = b.querySelector('.nav-ico') || b; let d = ico.querySelector(':scope > .nav-dot');
+      if (n && !d) { d = document.createElement('i'); d.className = 'nav-dot'; d.setAttribute('aria-hidden', 'true'); ico.appendChild(d); }
+      else if (!n && d) d.remove();
+    });
+  }
+  function cmChanged() { updateNavDots(); if (document.body.dataset.tab === 'team') render(); }
+  async function loadComments() {
+    const c = cl(), u = me(); if (!c || !u) return;
+    const before = S.cm.sig || '', ids = S.mine.map(g => g.id);
+    try {
+      S.cm.list = ids.length ? await q(c.from('sh_team_comments').select('*').in('group_id', ids).order('created_at').limit(3000)) : [];
+      S.cm.missing = false;
+    } catch (e) { S.cm.list = []; S.cm.missing = /does not exist|schema cache|relation/i.test((e && e.message) || ''); }
+    S.cm.loaded = true;
+    S.cm.sig = S.cm.list.length + ':' + S.cm.list.map(x => x.id + (x.edited_at || '')).join(',').length + ':' + (S.cm.list.length ? S.cm.list[S.cm.list.length - 1].id : '');
+    if (S.cm.sig !== before) cmChanged(); else updateNavDots();
+  }
+  /* The text box shows @Name; before saving each picked name turns into @[user-id] */
+  function cmEncode(text) {
+    const pick = S.cmPick || {}; let out = text;
+    Object.keys(pick).sort((a, b) => b.length - a.length).forEach(nm => {
+      out = out.replace(new RegExp('@' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}_])', 'gu'), '@[' + pick[nm] + ']');
+    });
+    const ids = [...new Set([...out.matchAll(new RegExp('@\\[(' + UUID + ')\\]', 'g'))].map(x => x[1]))];
+    return { body: out.trim(), mentions: ids };
+  }
+  function cmItem(c) {
+    const u = me(), mine = u && c.author_id === u.id, name = cmAuthor(c);
+    if (S.cmEdit === c.id) {
+      return `<div class="tm-cmi"><span class="tm-av" style="background:${avColor(name)}">${esc(name.charAt(0).toUpperCase() || '?')}</span><div class="tm-cmb"><textarea id="tm-cmtext" class="tm-cmta" rows="3" maxlength="2000" data-tm-in="cmtext">${esc(cmPlain(c))}</textarea><div id="tm-mmenu" class="tm-mmenu"></div><div class="tm-cmact">${btn('cm-save', 'Save', 'small', `data-id="${esc(c.id)}"`)}${btn('cm-cancel', 'Cancel', 'small ghost')}</div></div></div>`;
+    }
+    return `<div class="tm-cmi"><span class="tm-av" style="background:${avColor(name)}" title="${esc(name)}">${esc(name.charAt(0).toUpperCase() || '?')}</span><div class="tm-cmb"><div class="tm-cmh"><b>${esc(name)}</b><small>${esc(ago(c.created_at))}${c.edited_at ? ' &middot; ' + esc(T('edited')) : ''}</small></div><div class="tm-cmt">${cmBodyHtml(c)}</div>${mine ? `<div class="tm-cmact"><button type="button" class="tm-lnk" data-tm="cm-edit" data-id="${esc(c.id)}">${esc(T('Edit'))}</button><button type="button" class="tm-lnk bad" data-tm="cm-del" data-id="${esc(c.id)}">${esc(T('Delete'))}</button></div>` : ''}</div></div>`;
+  }
+  function cmSection(r) {
+    const list = cmFor(r.id), gid = r.group_id;
+    let body;
+    if (S.cm.missing) body = `<p class="tm-dempty">${esc(T('Comments need a new table. Run comments.sql in Supabase.'))}</p>`;
+    else {
+      const composer = S.cmEdit ? '' : canComment(gid)
+        ? `<div class="tm-cmnew"><textarea id="tm-cmtext" class="tm-cmta" rows="2" maxlength="2000" data-tm-in="cmtext" placeholder="${esc(T('Write a comment... type @ to mention'))}"></textarea><div id="tm-mmenu" class="tm-mmenu"></div><div class="tm-cmact">${btn('cm-post', 'Post', 'small')}</div></div>`
+        : `<p class="tm-cmnote">${esc(T('Only the owner and approvers can comment.'))}</p>`;
+      body = (list.length ? `<div class="tm-cmlist">${list.map(cmItem).join('')}</div>` : (canComment(gid) ? '' : `<p class="tm-cmnote">${esc(T('No comments yet.'))}</p>`)) + composer;
+    }
+    return `<div class="tm-cm" id="tm-cm" data-row="${esc(r.id)}" data-gid="${esc(gid)}"><h4>${esc(T('Comments'))}${list.length ? ` <em>${list.length}</em>` : ''}</h4>${body}</div>`;
+  }
+  function cmRefresh() {
+    const box = $('#tm-cm'); if (!box) return;
+    const r = S.rows.find(x => x.id === box.dataset.row); if (r) box.outerHTML = cmSection(r);
+  }
+  function cmMenu(ta) {
+    const box = $('#tm-mmenu'), host = ta.closest('#tm-cm'); if (!box || !host) return;
+    const m = ta.value.slice(0, ta.selectionStart).match(/(^|\s)@([^\s@]*)$/);
+    if (!m) { box.innerHTML = ''; return; }
+    const k = m[2].toLowerCase();
+    box.innerHTML = cmMembers(host.dataset.gid).filter(x => !k || nameOf(x).toLowerCase().includes(k)).slice(0, 6)
+      .map(x => `<button type="button" class="tm-mopt" data-tm="cm-pick" data-uid="${esc(x.user_id)}" data-name="${esc(nameOf(x))}"><i class="tm-mav">${esc(nameOf(x).charAt(0).toUpperCase() || '?')}</i>${esc(nameOf(x))}</button>`).join('');
+  }
+
+  /* ---------------- All-hives dashboard: numbers, things waiting for you, hive cards, recent activity ---------------- */
+  const ago = t => {
+    const ms = new Date(t).getTime(); if (isNaN(ms)) return '';
+    const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (m < 1) return T('just now'); if (m < 60) return T('{n}m ago', { n: m });
+    const h = Math.round(m / 60); if (h < 24) return T('{n}h ago', { n: h });
+    const d = Math.round(h / 24); return d < 30 ? T('{n}d ago', { n: d }) : fmtDate(new Date(ms).toISOString());
+  };
+  const canApproveIn = g => { const u = me(); return !!u && (g.owner_id === u.id || S.members.some(m => m.group_id === g.id && m.user_id === u.id && m.status === 'active' && (m.perms || {}).approve)); };
+  /* Everything below comes from S.all (the same data the calendar uses); null until it has loaded */
+  function dashData() {
+    const a = S.all, u = me();
+    if (!u || !a || !a.tables) return null;
+    const tables = new Map(a.tables.map(t => [t.id, t]));
+    const groups = new Map(S.mine.filter(canViewGroup).map(g => [g.id, g]));
+    const items = [];
+    (a.rows || []).forEach(r => {
+      const t = tables.get(r.table_id), g = t && groups.get(t.group_id); if (!g) return;
+      const cols = t.columns || [], tcol = cols.find(c => c.type === 'text') || cols[0];
+      const m = S.members.find(x => x.group_id === g.id && x.user_id === r.submitted_by);
+      items.push({ r, t, g, title: (tcol && cellVal(tcol, rd(r, tcol))) || T('(untitled)'), key: r.seq != null ? prefixOf(t) + '-' + r.seq : '', who: m ? nameOf(m) : shortName(r.submitted_email), mine: r.submitted_by === u.id, ts: new Date(r.created_at).getTime() || 0 });
+    });
+    items.sort((x, y) => y.ts - x.ts);
+    return { items };
+  }
+  const dashChip = st => `<span class="tm-dchip ${st === 'approved' ? 'ok' : st === 'rejected' ? 'rej' : 'pend'}">${esc(T(st === 'approved' ? 'Approved' : st === 'rejected' ? 'Rejected' : 'Pending'))}</span>`;
+  const dashRow = (i, extra) => `<button type="button" class="tm-ev tm-dr" data-tm="cal-open" data-id="${esc(i.r.id)}"><i class="tm-tdot" style="background:${teamColor(i.g)}"></i><span class="tm-evtx"><b>${i.key ? `<span class="tm-key">${esc(i.key)}</span> ` : ''}${esc(i.title)}</b><small>${esc(i.g.name)} &middot; ${esc(i.who)} &middot; ${esc(ago(i.ts))}</small>${extra || ''}</span>${dashChip(i.r.status)}</button>`;
+  function dashTop() {
+    const d = dashData();
+    const box = (n, label, cls) => `<div class="tm-dstat ${cls || ''}"><b>${n}</b><span>${esc(T(label))}</span></div>`;
+    const week = Date.now() - 7 * 864e5;
+    const todo = d ? d.items.filter(i => i.r.status === 'pending' && canApproveIn(i.g)) : [];
+    const bad = d ? d.items.filter(i => i.mine && i.r.status === 'rejected') : [];
+    const ment = d ? cmUnread().map(c => { const i = d.items.find(x => x.r.id === c.row_id); return i ? { i, c } : null; }).filter(Boolean).reverse() : [];
+    const stats = `<div class="tm-dstats">${box(S.mine.length, 'Hives')}${box(d ? todo.length : '-', 'To approve', todo.length ? 'warn' : '')}${box(d ? d.items.filter(i => i.mine && i.r.status === 'pending').length : '-', 'My pending')}${box(d ? d.items.filter(i => i.ts > week && i.r.status !== 'rejected').length : '-', 'New this week')}</div>`;
+    let need = '';
+    if (d) {
+      const rows = [...ment.map(({ i, c }) => dashRow(i, `<small class="tm-dnote at">@${esc(T('You'))} &middot; ${esc(cmAuthor(c))}: ${esc(cmPlain(c).slice(0, 90))}</small>`)), ...todo.map(i => dashRow(i, `<small class="tm-dnote">${esc(T('Waiting for your approval'))}</small>`)), ...bad.map(i => dashRow(i, i.r.review_note ? `<small class="tm-dnote bad">${esc(i.r.review_note)}</small>` : ''))].slice(0, 8);
+      need = `<section class="tm-dsec"><h4>${esc(T('Needs your attention'))}${todo.length + bad.length + ment.length ? ` <em>${todo.length + bad.length + ment.length}</em>` : ''}</h4>${rows.length ? `<div class="tm-dlist">${rows.join('')}</div>` : `<p class="tm-dempty">${esc(T('Nothing waiting for you'))}</p>`}</section>`;
+    }
+    return stats + need;
+  }
+  function dashBottom() {
+    const d = dashData(); if (!d) return '';
+    const rows = d.items.slice(0, 8).map(i => dashRow(i));
+    return `<section class="tm-dsec"><h4>${esc(T('Recent activity'))}</h4>${rows.length ? `<div class="tm-dlist">${rows.join('')}</div>` : `<p class="tm-dempty">${esc(T('No activity yet'))}</p>`}</section>`;
+  }
+  function refreshDash() {
+    if (!S.pick || S.pk !== 'hives') return;
+    const t = $('#tm-dtop'), l = $('#tm-pklist'), b = $('#tm-dbot');
+    if (t) t.innerHTML = dashTop(); if (l) l.innerHTML = pickGrid(); if (b) b.innerHTML = dashBottom();
+  }
+
   /* "All hives" screen: shown when you open Team, so you choose (or search for) a hive yourself */
   function pickGrid() {
     const u = me(), k = String(S.hq || '').trim().toLowerCase();
     const list = S.mine.filter(g => !k || String(g.name).toLowerCase().includes(k));
     if (!list.length) return empty(T('No hive found'));
+    const d = dashData(), by = new Map();
+    if (d) d.items.forEach(i => { const e = by.get(i.g.id) || { pend: 0, last: 0 }; if (i.r.status === 'pending') e.pend++; if (i.ts > e.last) e.last = i.ts; by.set(i.g.id, e); });
     return `<div class="tm-pk-grid">${list.map(g => {
       const mr = S.members.find(m => m.group_id === g.id && u && m.user_id === u.id);
       const role = g.owner_id === (u && u.id) ? 'owner' : roleOf((mr || {}).perms);
-      const n = S.members.filter(m => m.group_id === g.id && m.status === 'active').length;
-      return `<button type="button" class="tm-pk" data-tm="gsel" data-id="${esc(g.id)}"><span class="tm-pk-av" style="background:${teamColor(g)}">${esc(String(g.name).trim().charAt(0).toUpperCase() || '?')}</span><span class="tm-pk-n">${esc(g.name)}</span><span class="tm-pk-m">${esc(T(ROLE_LABEL[role]))} · ${n} ${esc(T(n === 1 ? 'member' : 'members'))}</span></button>`;
-    }).join('')}</div>`;
+      const act = S.members.filter(m => m.group_id === g.id && m.status === 'active'), n = act.length, ex = by.get(g.id);
+      const avs = act.slice(0, 4).map(m => `<i class="tm-mav" title="${esc(nameOf(m))}">${esc(nameOf(m).charAt(0).toUpperCase() || '?')}</i>`).join('') + (n > 4 ? `<i class="tm-mav more">+${n - 4}</i>` : '');
+      const foot = d ? `<span class="tm-pk-last">${ex && ex.last ? esc(T('Last activity')) + ' &middot; ' + esc(ago(ex.last)) : esc(T('No activity yet'))}</span>` : '';
+      return `<button type="button" class="tm-pk" data-tm="gsel" data-id="${esc(g.id)}">${ex && ex.pend ? `<span class="tm-pbadge">${esc(T('{n} pending', { n: ex.pend }))}</span>` : ''}<span class="tm-pk-av" style="background:${teamColor(g)}">${esc(String(g.name).trim().charAt(0).toUpperCase() || '?')}</span><span class="tm-pk-n">${esc(g.name)}</span><span class="tm-pk-m">${esc(T(ROLE_LABEL[role]))} &middot; ${n} ${esc(T(n === 1 ? 'member' : 'members'))}</span><span class="tm-mavs">${avs}</span>${foot}</button>`;
+    }).join('')}${k ? '' : `<button type="button" class="tm-pk tm-pk-new" data-tm="gnew"><span class="tm-pk-plus">+</span><span class="tm-pk-n">${esc(T('New hive'))}</span></button>`}</div>`;
   }
   function pickHtml() {
     const tabs = `<div class="tm-jtabs" role="tablist">${[['hives', 'Hives'], ['cal', 'Calendar']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.pk === k}" class="${S.pk === k ? 'on' : ''}" data-tm="pk-tab" data-k="${k}">${esc(T(l))}</button>`).join('')}</div>`;
     if (S.pk === 'cal') return `${tabs}<div id="tm-view">${calHtml()}</div>`;
-    return `${tabs}<div class="tm-filter-bar tm-jbar"><input class="tm-search" type="search" data-tm-in="hq" placeholder="${esc(T('Search hives...'))}" value="${esc(S.hq || '')}"></div><div id="tm-pklist">${pickGrid()}</div>`;
+    if (!S.all || S.all.stale) loadAllTeams();
+    return `${tabs}<div id="tm-dtop">${dashTop()}</div><div class="tm-filter-bar tm-jbar"><input class="tm-search" type="search" data-tm-in="hq" placeholder="${esc(T('Search hives...'))}" value="${esc(S.hq || '')}"></div><div id="tm-pklist">${pickGrid()}</div><div id="tm-dbot">${dashBottom()}</div>`;
   }
 
   function inviteBanner(m) {
@@ -696,6 +869,7 @@
       Object.assign(box, { loading: false, err: errMsg(e) });
     }
     const v = $('#tm-view'); if (v && S.pick && S.pk === 'cal') v.innerHTML = viewInner();
+    refreshDash();
   }
   /* One entry per card per day: "new" = added that day, "due" = a Date cell falls on that day */
   function teamEvents() {
@@ -787,17 +961,21 @@
     });
     const chips = [...sel, ...num].slice(0, 3).join('');
     const name = who || subName(r);
-    return `<article class="tm-card${isDoneRow(r) ? ' done' : ''}" draggable="${canEditRow(r) ? 'true' : 'false'}" data-tm="card" data-id="${esc(r.id)}"><div class="tm-ctitle">${esc(title)}</div>${chips ? `<div class="tm-cchips">${chips}</div>` : ''}<div class="tm-cfoot"><span>${keyOf(r) ? `<b class="tm-key">${esc(keyOf(r))}</b> &middot; ` : ''}${esc(fmtDate(r.created_at))}</span><span class="tm-av" style="background:${avColor(name)}" title="${esc(name)}">${esc(String(name).trim().charAt(0).toUpperCase() || '?')}</span></div></article>`;
+    return `<article class="tm-card${isDoneRow(r) ? ' done' : ''}" draggable="${canEditRow(r) ? 'true' : 'false'}" data-tm="card" data-id="${esc(r.id)}"><div class="tm-ctitle">${esc(title)}</div>${chips ? `<div class="tm-cchips">${chips}</div>` : ''}<div class="tm-cfoot"><span>${keyOf(r) ? `<b class="tm-key">${esc(keyOf(r))}</b> &middot; ` : ''}${esc(fmtDate(r.created_at))}${cmBadge(r.id)}</span><span class="tm-av" style="background:${avColor(name)}" title="${esc(name)}">${esc(String(name).trim().charAt(0).toUpperCase() || '?')}</span></div></article>`;
   }
   function openCard(id) {
     const r = S.rows.find(x => x.id === id); if (!r) return;
+    S.cmEdit = null; S.cmPick = {};
     const t = table(), cols = t.columns || [], g = gbCol(cols);
     const tcol = cols.find(c => c.type === 'text') || cols[0];
     const title = cellVal(tcol, rd(r, tcol)) || T('(untitled)');
     const rowsHtml = cols.map(c => { const v = rd(r, c); return `<div class="tm-drow"><span>${esc(D(c.label))}</span><div>${v == null || v === '' ? '<i class="muted">-</i>' : cellHtml(c, v)}</div></div>`; }).join('');
     const move = g && canEditRow(r) ? `<div class="tm-move"><span>${esc(T('Move to'))}</span><div class="tm-moverow">${boardKeys(g).map(k => `<button type="button" class="btn small ${rd(r, g) === k ? '' : 'ghost'}" data-tm="move" data-id="${esc(r.id)}" data-k="${esc(k)}">${esc(D(k))}</button>`).join('')}</div></div>` : '';
     const acts = `<div class="tm-actions">${canEditRow(r) ? btn('row-edit', 'Edit', 'small ghost', `data-id="${esc(r.id)}"`) : ''}${can('delete') ? btn('row-del', 'Delete', 'small danger', `data-id="${esc(r.id)}"`) : ''}</div>`;
-    sheet((keyOf(r) ? keyOf(r) + ' · ' : '') + title, `${move}${rowsHtml}<div class="tm-drow"><span>${esc(T('Added by'))}</span><div>${esc(subName(r))} &middot; ${esc(fmtDate(r.created_at))}</div></div>${acts}`);
+    sheet((keyOf(r) ? keyOf(r) + ' · ' : '') + title, `${move}${rowsHtml}<div class="tm-drow"><span>${esc(T('Added by'))}</span><div>${esc(subName(r))} &middot; ${esc(fmtDate(r.created_at))}</div></div>${acts}${cmSection(r)}`);
+    S.cmEdit = null; S.cmPick = {};
+    const unread = cmUnreadFor(r.id);
+    if (unread.length) { cmMarkSeen(unread.map(c => c.id)); updateNavDots(); render(); }
   }
   async function moveRow(id, k) {
     const t = table(), g = gbCol((t && t.columns) || []), r = S.rows.find(x => x.id === id);
@@ -926,9 +1104,7 @@
     return `${head}<p class="tm-hint">${esc(T('Cells are the questions on each request. Add, rename or reorder them here.'))}</p>
       ${cols.length > 8 ? `<div class="tm-filter-bar"><input class="tm-search" type="search" data-tm-in="fq" placeholder="${esc(T('Search'))}" value="${esc(S.fq)}">
         <select class="tm-gb" data-tm-in="ft" aria-label="${esc(T('Cell type'))}"><option value="">${esc(T('Cell type'))}: ${esc(T('All'))}</option>${TYPES.map(t => `<option value="${t[0]}" ${S.ft === t[0] ? 'selected' : ''}>${esc(T(t[1]))}</option>`).join('')}</select></div>` : ''}
-      <div id="tm-flist">${fieldsTable()}</div>
-      <details class="tm-more"><summary>${esc(T('Quick add cells'))}</summary>${quick}</details>
-      <details class="tm-more"><summary>${esc(T('Add cells from a template'))}</summary>${cards}</details>`;
+      <div id="tm-flist">${fieldsTable()}</div>`;
   }
   function setupHtml() {
     const t = table(), g = grp();
@@ -1094,6 +1270,33 @@
 
     'row-new': el => { const g = gbCol((table() || {}).columns || []); rowForm('', el && el.dataset.k && g ? { [g.id]: el.dataset.k } : null); },
     'card': el => openCard(el.dataset.id),
+    'cm-pick': el => {
+      const ta = $('#tm-cmtext'); if (!ta) return;
+      const pos = ta.selectionStart, before = ta.value.slice(0, pos), after = ta.value.slice(pos), m = before.match(/(^|\s)@([^\s@]*)$/); if (!m) return;
+      const nm = el.dataset.name, head = before.slice(0, before.length - m[2].length - 1) + '@' + nm + ' ';
+      ta.value = head + after; ta.focus(); ta.setSelectionRange(head.length, head.length);
+      (S.cmPick = S.cmPick || {})[nm] = el.dataset.uid; const box = $('#tm-mmenu'); if (box) box.innerHTML = '';
+    },
+    'cm-post': el => run(async () => {
+      const host = el.closest('#tm-cm'), ta = $('#tm-cmtext'), u = me(); if (!host || !ta || !u) return;
+      const { body, mentions } = cmEncode(ta.value); if (!body) return;
+      if (!canComment(host.dataset.gid)) { toast(T('Only the owner and approvers can comment.')); return; }
+      const row = await q(cl().from('sh_team_comments').insert({ row_id: host.dataset.row, group_id: host.dataset.gid, author_id: u.id, author_name: myName(), body, mentions }).select().single());
+      S.cm.list.push(row); S.cmPick = {}; cmMarkSeen([row.id]); cmRefresh(); toast(T('Comment posted'));
+    }),
+    'cm-edit': el => { const c = S.cm.list.find(x => x.id === el.dataset.id); if (!c) return; S.cmEdit = c.id; S.cmPick = {}; (c.mentions || []).forEach(id => { S.cmPick[cmNameOf(c.group_id, id)] = id; }); cmRefresh(); const ta = $('#tm-cmtext'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } },
+    'cm-cancel': () => { S.cmEdit = null; S.cmPick = {}; cmRefresh(); },
+    'cm-save': el => run(async () => {
+      const ta = $('#tm-cmtext'), c = S.cm.list.find(x => x.id === el.dataset.id); if (!ta || !c) return;
+      const { body, mentions } = cmEncode(ta.value); if (!body) return;
+      const row = await q(cl().from('sh_team_comments').update({ body, mentions, edited_at: new Date().toISOString() }).eq('id', c.id).select().single());
+      Object.assign(c, row); S.cmEdit = null; S.cmPick = {}; cmRefresh(); toast(T('Saved'));
+    }),
+    'cm-del': el => run(async () => {
+      if (!window.confirm(T('Delete this comment?'))) return;
+      await q(cl().from('sh_team_comments').delete().eq('id', el.dataset.id));
+      S.cm.list = S.cm.list.filter(x => x.id !== el.dataset.id); cmRefresh(); updateNavDots();
+    }),
     'move': el => { closeSheet(); moveRow(el.dataset.id, el.dataset.k); },
     'view': el => { S.view = el.dataset.k; try { localStorage.setItem('stowhive.team.view', S.view); } catch (e) { /* ignore */ } render(); },
     'row-edit': el => rowForm(el.dataset.id),
@@ -1310,6 +1513,7 @@
     ft: el => { S.ft = el.value; const v = $('#tm-flist'); if (v) v.innerHTML = fieldsTable(); },
     ftype: el => { const b = $('#tm-optbox'); if (b) b.classList.toggle('hidden', el.value !== 'select'); },
     gb: el => { S.gb = el.value; const v = $('#tm-view'); if (v) v.innerHTML = viewInner(); },
+    cmtext: el => cmMenu(el),
     hq: el => { S.hq = el.value; const v = $('#tm-pklist'); if (v) v.innerHTML = pickGrid(); },
     tname: el => { S.tname = el.value; },
     tprefix: el => { S.tprefix = el.value.replace(/[^A-Za-z0-9]/g, ''); if (el.value !== S.tprefix) el.value = S.tprefix; },

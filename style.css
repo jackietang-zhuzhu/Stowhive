@@ -1067,6 +1067,14 @@ label.btn { display: inline-block; }
 .pbar i { display: block; height: 100%; border-radius: inherit; }
 .pbar.warn i { background: #f59e0b !important; }
 .pbar.over i { background: var(--red) !important; }
+.plan-lite .plan-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.plan-lite .plan-head h4 { margin: 0; }
+.plan-lite .plan-head .link-btn { margin: 0; padding: 0; font-size: 13px; }
+.plan-lite .plan-row { padding: 8px 0 0; gap: 6px 10px; }
+.plan-lite .cat-n { color: var(--text); }
+.plan-lite .plan-v { font-size: 13px; }
+.plan-lite .plan-v.neg b { color: var(--red); }
+.plan-lite .pbar { height: 4px; margin: 0 0 6px; opacity: .9; }
 @media (max-width: 480px) {
   .plan-wrap { flex-direction: column; align-items: stretch; }
   .plan-wrap .pie { position: static; align-self: center; }
@@ -1876,3 +1884,64 @@ html.theme-instant, html.theme-instant *, html.theme-instant *::before, html.the
 .set-chip.on::after { content: "\2713"; font-weight: 800; }
 .set-chip:active { transform: scale(.96); }
 .set-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---- Wallets (Daily Budget) ---- */
+.wl-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.wl-chip { border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+.wl-chip:hover { background: var(--primary-faint); }
+.wl-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.wl-add, .wl-edit { border-style: dashed; color: var(--muted); font-weight: 500; }
+.exp-form select[hidden] { display: none; }
+.exp-form select[name="wallet"], .exp-form select[name="who"] { order: 3; min-width: 0; width: 100%; padding: 11px 12px; font: inherit; font-size: 16px; color: var(--text); border: 1px solid var(--field-line); border-radius: 12px; background: var(--surface); }
+/* ---- AA split bills ---- */
+.aa-box { border-top: 0; margin-top: 0; padding-top: 0; }
+.aa-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aa-head h4 { margin: 0; }
+.aa-head .btn { width: auto; }
+.aa-bal, .aa-share { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.aa-bal > span, .aa-share > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.aa-bal .btn, .aa-share .btn { width: auto; flex: none; }
+.aa-bill { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.aa-bt { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.aa-bt small { color: var(--muted); }
+.aa-add { display: flex; gap: 8px; }
+.aa-add input { flex: 1; }
+.aa-add .btn { width: auto; flex: none; }
+.aa-sug { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.aa-share input { width: 110px; flex: none; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--text); border: 1px solid var(--field-line); border-radius: 10px; background: var(--surface); }.bd-r > .plan:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.bd-r > .plan + .cat-bd { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* Spending pie (Daily Budget): one copy under the numbers on phones, one in the right column on desktop */
+.sp-card { margin: 14px 0 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sp-card h4 { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.sp-wrap { display: flex; gap: 18px; align-items: center; }
+.sp-donut { position: relative; width: 132px; height: 132px; flex: none; }
+.sp-donut svg { width: 100%; height: 100%; display: block; }
+.sp-donut b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 30px; font-size: 12.5px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.sp-donut.ghost b { color: var(--muted); }
+.sp-leg { flex: 1; min-width: 0; }
+.sp-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 14px; }
+.sp-pc { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sp-card .panel-note { margin: 8px 0 0; }
+.sp-d { display: none; }
+.cat-v.neg { color: var(--red); }
+.bd-big.over { color: var(--red); }
+@media (max-width: 380px) {
+  .sp-wrap { flex-direction: column; align-items: stretch; }
+  .sp-donut { align-self: center; }
+}
+@media (min-width: 900px) {
+  .sp-m { display: none; }
+  .sp-d { display: block; }
+  .sp-donut { width: 150px; height: 150px; }
+  .sp-donut b { font-size: 13.5px; padding: 0 34px; }
+  .bd-r > .sp-card:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .bd-r > .sp-card:first-child + .plan { margin-top: 8px; }
+}
+
+/* Add-spending form: amount + round "+" button sit on the first row, above the categories */
+.exp-form .exp-top { grid-column: 1 / -1; order: -1; display: flex; gap: 8px; align-items: stretch; }
+.exp-form .exp-top input[name="amount"] { flex: 1; min-width: 0; width: auto; order: 0; }
+.exp-form .exp-top .exp-add { flex: none; width: 54px; padding: 0; font-size: 28px; font-weight: 600; line-height: 1; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.exp-form input[name="note"] { grid-column: 1 / -1; order: 2; }
+.exp-form input[name="date"] { order: 3; }
