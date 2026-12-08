@@ -59,6 +59,7 @@
         expenses: Array.isArray(d.expenses) ? d.expenses : [],
         wallets: (Array.isArray(d.wallets) ? d.wallets : []).filter(w => w && typeof w.id === 'string' && w.id && w.id !== 'main').slice(0, 20).map(w => { const caps = {}; Object.entries(w.caps || {}).forEach(([k, v]) => { if (Number(v) > 0) caps[k] = Number(v); }); return { id: w.id, name: String(w.name || '').trim().slice(0, 24) || 'Wallet', amount: Math.max(0, Number(w.amount) || 0), caps, updatedAt: w.updatedAt || '', ...(w.family ? { family: true, members: (Array.isArray(w.members) ? w.members : []).filter(s => typeof s === 'string' && s.trim()).map(s => s.trim().slice(0, 20)).slice(0, 12) } : {}) }; }),
         splits: (Array.isArray(d.splits) ? d.splits : []).filter(x => x && typeof x.id === 'string' && x.id && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && Number(x.total) > 0 && Array.isArray(x.shares)).map(x => ({ ...x, total: Number(x.total), title: String(x.title || '').slice(0, 60), payer: String(x.payer || '').slice(0, 20), shares: x.shares.filter(h => h && Number(h.amount) >= 0).slice(0, 20).map(h => ({ name: String(h.name || '').slice(0, 20), amount: Number(h.amount), paid: !!h.paid, ...(h.desc ? { desc: String(h.desc).slice(0, 40) } : {}) })) })),
+        contacts: (Array.isArray(d.contacts) ? d.contacts : []).filter(x => x && typeof x.id === 'string' && x.id && typeof x.name === 'string' && x.name),
         schedule: Array.isArray(d.schedule) ? d.schedule : [],
         habits: Array.isArray(d.habits) ? d.habits : [],
         todos: Array.isArray(d.todos) ? d.todos : [],
@@ -100,13 +101,14 @@
 
   // Optional pages. Off pages are hidden everywhere; the data is kept. Until the user decides, a page is on only if it already has data.
   const FEAT_KEY = 'stowhive.features';
-  const FEATURES = [['notes', 'doc', 'Notes', 'Quick memos and lists'], ['renewals', 'bell', 'Bills & Dates', 'Subscriptions, IDs, PayLater'], ['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Wallet', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins'], ['habits', 'check', 'Habits', 'Daily habits and streaks'], ['diary', 'doc', 'Mood & diary', 'One line about your day'], ['team', 'user', 'Office Team', 'Shared tables with approvals']];
-  const TAB_FEATS = ['notes', 'renewals', 'work', 'assets', 'budget', 'team']; // features that have their own page and bottom-bar button
+  const FEATURES = [['notes', 'doc', 'Notes', 'Quick memos and lists'], ['renewals', 'bell', 'Bills & Dates', 'Subscriptions, IDs, PayLater'], ['assets', 'box', 'My Items', 'Where it is, warranty'], ['budget', 'wallet', 'Wallet', 'Set a monthly budget'], ['work', 'briefcase', 'Daily Work', 'Daily checks, links, logins'], ['habits', 'check', 'Habits', 'Daily habits and streaks'], ['diary', 'doc', 'Mood & diary', 'One line about your day'], ['contacts', 'id', 'Contacts', 'Name cards and follow-ups'], ['team', 'user', 'Office Team', 'Shared tables with approvals']];
+  const TAB_FEATS = ['notes', 'renewals', 'work', 'assets', 'budget', 'contacts', 'team']; // features that have their own page and bottom-bar button
   // Settings shows fewer, grouped switches (Habits and Mood & diary share one chip)
-  const SET_CHIPS = [{ keys: ['notes'], ic: 'doc', label: 'Notes' }, { keys: ['renewals'], ic: 'bell', label: 'Bills & Dates' }, { keys: ['assets'], ic: 'box', label: 'My Items' }, { keys: ['budget'], ic: 'wallet', label: 'Wallet' }, { keys: ['work'], ic: 'briefcase', label: 'Daily Work' }, { keys: ['habits', 'diary'], ic: 'check', label: 'Habits & diary' }, { keys: ['team'], ic: 'user', label: 'Office Team' }];
+  const SET_CHIPS = [{ keys: ['notes'], ic: 'doc', label: 'Notes' }, { keys: ['renewals'], ic: 'bell', label: 'Bills & Dates' }, { keys: ['assets'], ic: 'box', label: 'My Items' }, { keys: ['budget'], ic: 'wallet', label: 'Wallet' }, { keys: ['work'], ic: 'briefcase', label: 'Daily Work' }, { keys: ['habits', 'diary'], ic: 'check', label: 'Habits & diary' }, { keys: ['contacts'], ic: 'id', label: 'Contacts' }, { keys: ['team'], ic: 'user', label: 'Office Team' }];
   const featStore = () => { try { return JSON.parse(localStorage.getItem(FEAT_KEY)) || {}; } catch (e) { return {}; } };
   const featHas = {
     notes: () => true,
+    contacts: () => true,
     renewals: () => true,
     assets: () => (db.assets || []).length > 0,
     budget: () => !!(db.budget && db.budget.amount > 0) || (db.expenses || []).length > 0 || (db.splits || []).length > 0,
@@ -284,7 +286,7 @@
   function stampChanges(prev) {
     const now = new Date().toISOString();
     db.deleted = db.deleted || {};
-    ['assets', 'renewals', 'expenses', 'wallets', 'splits', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
+    ['assets', 'renewals', 'expenses', 'wallets', 'splits', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'contacts', 'trash'].forEach(k => {
       const old = new Map((prev[k] || []).map(r => [r.id, r]));
       const strip = r => JSON.stringify({ ...r, updatedAt: undefined });
       (db[k] || []).forEach(r => {
@@ -301,7 +303,7 @@
     const out = Store.normalize({});
     const del = { ...(b.deleted || {}) };
     Object.entries(a.deleted || {}).forEach(([id, t]) => { if (!(del[id] > t)) del[id] = t; });
-    ['assets', 'renewals', 'expenses', 'wallets', 'splits', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'trash'].forEach(k => {
+    ['assets', 'renewals', 'expenses', 'wallets', 'splits', 'schedule', 'habits', 'todos', 'journal', 'notes', 'work', 'contacts', 'trash'].forEach(k => {
       const map = new Map();
       const take = r => { const c = map.get(r.id); if (!c || (r.updatedAt || '') > (c.updatedAt || '')) map.set(r.id, r); };
       (a[k] || []).forEach(take);
@@ -455,6 +457,7 @@
         list.push({ kind: 'Service', name: a.name, days: daysUntil(a.nextMaintenanceDate), tab: 'assets', id: a.id });
       }
     });
+    (db.contacts || []).forEach(c => { if (c.followUp) list.push({ kind: 'Follow-up', name: c.name, days: daysUntil(c.followUp), tab: 'contacts', id: c.id }); });
     db.renewals.forEach(r => {
       if (r.status === 'active' && r.nextDueDate) {
         list.push({ kind: renewKind(r), name: r.title, days: daysUntil(r.nextDueDate), tab: 'renewals', id: r.id, sub: r.type });
@@ -502,6 +505,11 @@
       a = card(tr('Notes'), String(db.notes.length), tr('{n} pinned', { n: pinned }));
       b = card(tr('Last edited'), /^\d{4}-\d{2}-\d{2}$/.test(ld) ? parseISO(ld).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'short' }) : '-',
         last ? String(last.title || String(last.body || '').split('\n')[0] || '').slice(0, 28) : tr('No notes yet'), true);
+    } else if (tab === 'contacts') {
+      const fu = db.contacts.filter(c => c.followUp).sort((x, y) => x.followUp.localeCompare(y.followUp));
+      const dueN = fu.filter(c => daysUntil(c.followUp) <= 0).length;
+      a = card(tr('Contacts'), String(db.contacts.length), tr('{n} with a follow-up', { n: fu.length }));
+      b = card(tr('Follow-ups due'), String(dueN), fu.length ? tr('Next: {name}, {d}', { name: fu[0].name, d: daysText(daysUntil(fu[0].followUp)) }) : tr('No follow-ups planned'), true);
     } else if (tab === 'assets') {
       const worth = db.assets.reduce((s, x) => s + (Number(x.price) || 0), 0);
       const w = db.assets.filter(x => assetFlag(x, 'warranty')).length, sv = db.assets.filter(x => assetFlag(x, 'service')).length;
@@ -587,6 +595,7 @@
       push(a.warrantyExpiry, 'Warranty', a.name, 0, 'assets', a.id);
       push(a.nextMaintenanceDate, 'Service', a.name, 0, 'assets', a.id);
     });
+    (db.contacts || []).forEach(c => push(c.followUp, 'Follow-up', c.name, 0, 'contacts', c.id));
     db.renewals.forEach(r => {
       if (r.status !== 'active') return;
       const kind = renewKind(r);
@@ -2071,6 +2080,7 @@
             <div class="card-title">${esc(a.name)}</div>
             <div class="tags">
               ${a.locationText ? `<span class="tag loc">${IC('pin')} ${esc(a.locationText)}</span>` : `<span class="tag">${esc(tr('No location'))}</span>`}
+              ${a.holder ? `<span class="tag">${IC('user')} ${esc(a.holder)}</span>` : ''}
               ${maintDays !== null ? `<span class="tag ${maintDays <= 30 ? 'warn' : ''}">${IC('wrench')} ${esc(tr('Service'))} ${esc(daysText(maintDays))}</span>` : ''}
             </div>
           </div>
@@ -2078,6 +2088,7 @@
         </div>
         <div class="detail">
           <div class="kv"><span>${esc(tr('Category'))}</span><b>${esc(a.category ? tr(a.category) : '-')}</b></div>
+          ${a.holder ? `<div class="kv"><span>${esc(tr('Held by'))}</span><b>${esc(a.holder)}</b></div>` : ''}
           <div class="kv"><span>${esc(tr('Purchased'))}</span><b>${esc(fmtDate(a.purchaseDate))}</b></div>
           <div class="kv"><span>${esc(tr('Price'))}</span><b>${a.price !== '' && a.price != null ? esc(money(a.price)) : '-'}</b></div>
           <div class="kv"><span>${esc(tr('Warranty until'))}</span><b>${esc(fmtDate(a.warrantyExpiry))}</b></div>
@@ -2092,6 +2103,7 @@
           ` : ''}
           <div class="card-actions">
             <button class="btn small" data-action="log-maint" data-id="${esc(a.id)}">${esc(tr('Log maintenance'))}</button>
+            <button class="btn small ghost" data-action="asset-qr" data-id="${esc(a.id)}">${esc(tr('QR label'))}</button>
             <button class="btn small ghost" data-action="edit-asset" data-id="${esc(a.id)}">${esc(tr('Edit'))}</button>
             <button class="btn small danger" data-action="del-asset" data-id="${esc(a.id)}">${esc(tr('Delete'))}</button>
           </div>
@@ -2413,8 +2425,8 @@
       optional: true,
       title: locText.title,
       sub: locText.sub,
-      render: x => fInput('Storage location', 'locationText', 'text', x.locationText, `placeholder="${esc(tr(locText.ph))}"`) + fInput('Tags (optional, comma separated)', 'tagsText', 'text', x.tagsText) + safeNote(),
-      validate: x => sensitiveErr(x, ['locationText'])
+      render: x => fInput('Who has it now? (optional)', 'holder', 'text', x.holder, `maxlength="40" placeholder="${esc(tr('e.g. Ali (Sales), Warehouse'))}"`) + fInput('Storage location', 'locationText', 'text', x.locationText, `placeholder="${esc(tr(locText.ph))}"`) + fInput('Tags (optional, comma separated)', 'tagsText', 'text', x.tagsText) + safeNote(),
+      validate: x => sensitiveErr(x, ['locationText', 'holder'])
     };
 
     const warranty = {
@@ -2511,6 +2523,7 @@
           price: (d.price === '' || d.price == null) ? '' : Number(d.price),
           warrantyExpiry: d.hasWarranty === 'yes' ? (d.warrantyExpiry || '') : '',
           locationText: (d.locationText || '').trim(),
+          holder: (d.holder || '').trim().slice(0, 40),
           tags: normTags(d.tagsText),
           maintenanceCycleMonths: cycle,
           lastMaintenanceDate: cycle ? (d.lastMaintenanceDate || '') : '',
@@ -2966,6 +2979,7 @@
       journal: clean(p.journal).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date || '')),
       notes: clean(p.notes).filter(x => typeof x.title === 'string' || typeof x.body === 'string'),
       work: clean(p.work).filter(x => typeof x.title === 'string' && x.title),
+      contacts: clean(p.contacts).filter(x => typeof x.name === 'string' && x.name),
       trash: clean(p.trash).filter(x => x.rec && x.coll),
       budget: p.budget,
       wallets: p.wallets,
@@ -2983,6 +2997,7 @@
       <div class="set-chips">${SET_CHIPS.map(c => { const on = c.keys.some(featOn); return `<button type="button" class="set-chip ${on ? 'on' : ''}" data-action="set-chip" data-feat="${c.keys.join(',')}" aria-pressed="${on}">${IC(c.ic)}<span>${esc(tr(c.label))}</span></button>`; }).join('')}
         <button type="button" class="set-chip ${helpShown() ? 'on' : ''}" data-action="set-help-chip" aria-pressed="${helpShown()}">${IC('doc')}<span>${esc(tr('Page help'))}</span></button>
       </div>
+      ${notifSettingHtml()}
       <h5 class="set-sub">${esc(tr('Tools'))}</h5>
       <div class="card-actions">
         <button type="button" class="btn small ghost" data-action="open-summary">${esc(tr('Monthly summary'))}</button>
@@ -2999,6 +3014,7 @@
         <button type="button" class="btn small ghost" data-bk="json">${esc(tr('Export JSON'))}</button>
         <button type="button" class="btn small ghost" data-bk="csv">${esc(tr('Export CSV'))}</button>
         <button type="button" class="btn small ghost" data-bk="import">${esc(tr('Import JSON'))}</button>
+        <button type="button" class="btn small ghost" data-bk="period">${esc(tr('Export for a period'))}</button>
       </div>
       <input type="file" id="bk-file" accept=".json,application/json" hidden>
     </div>`;
@@ -3016,6 +3032,8 @@
       } else if (b.dataset.bk === 'csv') {
         downloadFile(`stowhive-export-${stamp}.csv`, buildCsv(), 'text/csv;charset=utf-8');
         toast('CSV downloaded');
+      } else if (b.dataset.bk === 'period') {
+        openPeriodExport();
       } else {
         file.click();
       }
@@ -3025,7 +3043,11 @@
       file.value = '';
       if (!f) return;
       if (f.size > 8 * 1024 * 1024) { toast('That file is too large'); return; }
-      const next = parseBackup(await f.text());
+      const text = await f.text();
+      let pj = null;
+      try { pj = JSON.parse(text); } catch (e) { /* not JSON */ }
+      if (pj && pj.partial) { await importPeriod(pj); return; }
+      const next = parseBackup(text);
       if (!next) { toast('This is not a Stowhive backup file'); return; }
       const ok = await confirmDialog({
         title: 'Replace all data?',
@@ -3335,6 +3357,357 @@
 
 
   /* ------------------------------------------------------------------ */
+  /* Contacts: name cards with a follow-up reminder                      */
+  /* ------------------------------------------------------------------ */
+  let contactQuery = '';
+  const FOLLOW_PICKS = [['Tomorrow', 1], ['In 3 days', 3], ['In 1 week', 7], ['In 2 weeks', 14]];
+
+  const contactSorted = () => {
+    const q = contactQuery.trim().toLowerCase();
+    return db.contacts
+      .filter(c => !q || [c.name, c.company, c.title, c.metAt, c.note, c.email].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => (a.followUp ? 0 : 1) - (b.followUp ? 0 : 1) || String(a.followUp || '').localeCompare(String(b.followUp || '')) || a.name.localeCompare(b.name));
+  };
+
+  function contactCardHtml(c) {
+    const d = c.followUp ? daysUntil(c.followUp) : null;
+    const sub = [c.title, c.company].filter(Boolean).join(' \u00b7 ');
+    const phone = (c.phone || '').trim(), mail = (c.email || '').trim();
+    return `<article class="card ct-card" data-id="${esc(c.id)}" data-rid="${esc(c.id)}">
+      <div class="card-row tap" data-action="contact-edit" data-id="${esc(c.id)}">
+        <div class="card-main">
+          <div class="card-title">${esc(c.name)}</div>
+          ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ''}
+          ${c.metAt ? `<div class="tags"><span class="tag loc">${IC('pin')} ${esc(c.metAt)}</span></div>` : ''}
+        </div>
+        <div class="card-side">${d !== null ? `<span class="badge ${urgency(d)}">${esc(tr('Follow up'))} ${esc(daysText(d))}</span>` : ''}</div>
+      </div>
+      <div class="ct-links">
+        ${phone ? `<a class="btn small ghost" href="tel:${esc(phone.replace(/[^+\d]/g, ''))}">${esc(phone)}</a>` : ''}
+        ${mail ? `<a class="btn small ghost" href="mailto:${esc(mail)}">${esc(mail)}</a>` : ''}
+        ${c.followUp ? `<button type="button" class="btn small" data-action="contact-done" data-id="${esc(c.id)}">${esc(tr('Followed up'))}</button>` : ''}
+      </div>
+    </article>`;
+  }
+
+  function renderContactList() {
+    const el = $('#contact-list');
+    if (!el) return;
+    const list = contactSorted();
+    el.innerHTML = list.length
+      ? list.map(contactCardHtml).join('')
+      : `<div class="empty rich note-empty">${window.SHI.art('doc')}<p>${esc(tr(db.contacts.length ? 'No contacts match your search.' : 'No contacts yet. Scan a name card or add one by hand.'))}</p></div>`;
+  }
+
+  function renderContacts() {
+    const el = $('#contacts');
+    if (!el) return;
+    el.innerHTML = `<section class="panel p-contacts"><h3>${esc(tr('Contacts'))}</h3><div class="note-bar">
+        <input id="contact-search" type="search" placeholder="${esc(tr('Search contacts...'))}" value="${esc(contactQuery)}" aria-label="${esc(tr('Search contacts...'))}">
+        <button type="button" class="btn" data-action="contact-scan">${esc(tr('Scan card'))}</button>
+        <button type="button" class="btn primary" data-action="contact-new">+ ${esc(tr('New contact'))}</button>
+      </div>
+      <input type="file" id="contact-file" accept="image/*" hidden>
+      <div id="contact-list" class="ct-list"></div></section>`;
+    renderContactList();
+  }
+
+  document.addEventListener('input', e => {
+    if (e.target.id === 'contact-search') { contactQuery = e.target.value; renderContactList(); }
+  });
+  document.addEventListener('change', e => {
+    if (e.target.id !== 'contact-file') return;
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    scanCard(f);
+  });
+
+  function openContact(id, preset) {
+    const ex = id ? db.contacts.find(c => c.id === id) : null;
+    if (id && !ex) return;
+    const c = ex || preset || {};
+    openModal(tr(ex ? 'Contact' : 'New contact'), `<form id="contact-form" class="note-form" autocomplete="off">
+        ${fInput('Name *', 'name', 'text', c.name || '', 'maxlength="60" required')}
+        <div class="row2">${fInput('Company', 'company', 'text', c.company || '', 'maxlength="80"')}${fInput('Job title', 'title', 'text', c.title || '', 'maxlength="60"')}</div>
+        <div class="row2">${fInput('Phone', 'phone', 'tel', c.phone || '', 'maxlength="30" inputmode="tel"')}${fInput('Email', 'email', 'email', c.email || '', 'maxlength="80"')}</div>
+        ${fInput('Where did you meet? (optional)', 'metAt', 'text', c.metAt || '', `maxlength="80" placeholder="${esc(tr('e.g. MIHAS 2026 exhibition'))}"`)}
+        ${fText('Note (optional)', 'note', c.note || '', 3, 'maxlength="500"')}
+        ${fInput('Follow-up date (optional)', 'followUp', 'date', c.followUp || '')}
+        <div class="ct-picks">${FOLLOW_PICKS.map(p => `<button type="button" class="btn small ghost" data-fp="${p[1]}">${esc(tr(p[0]))}</button>`).join('')}<button type="button" class="btn small ghost" data-fp="0">${esc(tr('No reminder'))}</button></div>
+        ${safeNote()}
+        <div class="note-actions">
+          ${ex ? `<button type="button" class="btn ghost" data-cd="1">${esc(tr('Delete'))}</button>` : ''}
+          <button type="submit" class="btn primary">${esc(tr('Save'))}</button>
+        </div>
+      </form>`, root => {
+      const form = $('#contact-form', root), f = form.elements;
+      form.addEventListener('click', e => {
+        const p = e.target.closest('[data-fp]'), d = e.target.closest('[data-cd]');
+        if (p) { const n = Number(p.dataset.fp); f.followUp.value = n ? addDays(todayISO(), n) : ''; }
+        else if (d && ex) { closeModal(); removeRecord('contacts', ex.id, 'Contact'); renderContacts(); renderHome(); }
+      });
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const v = n => String(f[n].value || '').trim();
+        const fields = { name: v('name').slice(0, 60), company: v('company').slice(0, 80), title: v('title').slice(0, 60), phone: v('phone').slice(0, 30), email: v('email').slice(0, 80), metAt: v('metAt').slice(0, 80), note: v('note').slice(0, 500), followUp: v('followUp') };
+        if (!fields.name) return;
+        if (looksSensitive([fields.name, fields.company, fields.title, fields.email, fields.metAt, fields.note].join(' '))) { toast(tr('This looks like an ID or card number. Please remove it to continue')); return; }
+        const rec = { ...(ex || {}), ...fields, id: ex ? ex.id : uid(), createdAt: ex ? ex.createdAt : new Date().toISOString() };
+        if (commit(() => upsert(db.contacts, rec))) {
+          closeModal();
+          renderAll();
+          toast(ex ? 'Contact updated' : 'Contact added');
+        }
+      });
+      if (!ex) focusIn('#contact-form [name="name"]');
+    });
+  }
+
+  // Load a script once (used for the card reader and the QR maker, only when they are needed).
+  const loadScript = src => new Promise((res, rej) => {
+    const have = document.querySelector(`script[data-lib="${src}"]`);
+    if (have && have.dataset.done) { res(); return; }
+    const el = document.createElement('script');
+    el.src = src; el.async = true; el.dataset.lib = src;
+    el.onload = () => { el.dataset.done = '1'; res(); };
+    el.onerror = () => { el.remove(); rej(new Error('load failed')); };
+    document.head.appendChild(el);
+  });
+
+  async function shrinkImage(file, max) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+      cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      return await new Promise(res => cv.toBlob(b => res(b || file), 'image/png'));
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  // Best-effort guess of the fields on a name card from its text. The person always checks it before saving.
+  function parseCard(text) {
+    const raw = String(text || '');
+    const lines = raw.split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(l => l.length > 1);
+    const out = { name: '', company: '', title: '', phone: '', email: '' };
+    const em = raw.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+    if (em) out.email = em[0];
+    const ph = lines.map(l => l.match(/\+?\d[\d\s().-]{7,}\d/)).find(Boolean);
+    if (ph) out.phone = ph[0].trim();
+    const rest = lines.filter(l => !/@|www\.|https?:/i.test(l) && !/\d{6,}/.test(l.replace(/[\s().-]/g, '')));
+    out.company = rest.find(l => /(sdn|bhd|berhad|ltd|llc|inc\b|corp|enterprise|trading|solution|group|holding|industr|technolog|resources|plt)/i.test(l)) || '';
+    out.title = rest.find(l => l !== out.company && /(manager|director|executive|engineer|sales|ceo|coo|cfo|founder|officer|head|supervisor|consultant|specialist|president|partner|admin|marketing|technician)/i.test(l)) || '';
+    out.name = rest.find(l => l !== out.company && l !== out.title && (/^[A-Za-z][A-Za-z .'\-]{1,40}$/.test(l) && l.split(' ').length <= 5 || /^[\u4e00-\u9fff]{2,4}$/.test(l))) || '';
+    return out;
+  }
+
+  async function scanCard(file) {
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) { toast('That file is too large'); return; }
+    toast('Reading the card... this can take a few seconds');
+    let preset = {};
+    try {
+      await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+      const img = await shrinkImage(file, 1600);
+      const r = await window.Tesseract.recognize(img, 'eng');
+      preset = parseCard(r && r.data && r.data.text);
+      if (!preset.name && !preset.email && !preset.phone) toast('Could not read the card. Please type it in.');
+    } catch (e) { toast('Could not read the card. Please type it in.'); }
+    preset.followUp = addDays(todayISO(), 3);
+    openContact(null, preset);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Item QR label: who has it, warranty end, next service               */
+  /* ------------------------------------------------------------------ */
+  const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+
+  async function makeQR(text) {
+    await loadScript(QR_LIB);
+    const lib = window.qrcode;
+    try { if (lib.stringToBytesFuncs && lib.stringToBytesFuncs['UTF-8']) lib.stringToBytes = lib.stringToBytesFuncs['UTF-8']; } catch (e) { /* use the default encoder */ }
+    const qr = lib(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr;
+  }
+
+  function qrSvg(qr, px) {
+    const n = qr.getModuleCount(), q = 4, size = n + q * 2;
+    let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  }
+
+  function qrPng(qr, title) {
+    const n = qr.getModuleCount(), q = 4, px = 10, s = (n + q * 2) * px, cap = 64;
+    const cv = document.createElement('canvas');
+    cv.width = s; cv.height = s + cap;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect((k + q) * px, (r + q) * px, px, px);
+    g.font = 'bold 28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(title).slice(0, 32), s / 2, s + cap / 2 - 6);
+    return new Promise(res => cv.toBlob(res, 'image/png'));
+  }
+
+  const assetQrLines = a => [['Item', a.name], ['Held by', a.holder || '-'], ['Warranty until', a.warrantyExpiry || 'none'], ['Next service', a.nextMaintenanceDate || 'none']];
+
+  async function openAssetQR(id) {
+    const a = db.assets.find(x => x.id === id);
+    if (!a) return;
+    const lines = assetQrLines(a);
+    const text = ['Stowhive item'].concat(lines.map(l => l[0] + ': ' + l[1])).join('\n');
+    const shown = l => (l[0] === 'Warranty until' || l[0] === 'Next service') ? (l[1] === 'none' ? '-' : fmtDate(l[1])) : l[1];
+    openModal(tr('QR label'), `<div class="qr-box">
+        <div id="qr-img" class="qr-img"><p class="panel-note">${esc(tr('Making the QR code...'))}</p></div>
+        <div class="qr-info">${lines.map(l => `<div class="kv"><span>${esc(tr(l[0]))}</span><b>${esc(shown(l))}</b></div>`).join('')}</div>
+        <p class="panel-note">${esc(tr("The code holds today's details. Make a new label after you change them."))}</p>
+        <div class="card-actions"><button type="button" class="btn small" data-qr="png" disabled>${esc(tr('Download PNG'))}</button><button type="button" class="btn small ghost" data-qr="print" disabled>${esc(tr('Print label'))}</button></div>
+      </div>`);
+    let qr;
+    try { qr = await makeQR(text); } catch (e) {
+      const box = $('#qr-img');
+      if (box) box.innerHTML = `<p class="panel-note">${esc(tr('Could not load the QR maker. Check your connection and try again.'))}</p>`;
+      return;
+    }
+    const box = $('#qr-img');
+    if (!box) return; // the sheet was closed meanwhile
+    box.innerHTML = qrSvg(qr, 220);
+    const wrap = box.closest('.qr-box');
+    wrap.querySelectorAll('[data-qr]').forEach(b => { b.disabled = false; });
+    wrap.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-qr]');
+      if (!b) return;
+      if (b.dataset.qr === 'png') {
+        const blob = await qrPng(qr, a.name);
+        if (!blob) return;
+        const url = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = url;
+        link.download = 'stowhive-qr-' + (a.name.replace(/[^\w\u4e00-\u9fff-]+/g, '-').slice(0, 30) || 'item') + '.png';
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      } else {
+        const w = window.open('', '_blank');
+        if (!w) { toast('Allow pop-ups to print the label'); return; }
+        w.document.write(`<!doctype html><title>${esc(a.name)}</title><style>body{font:16px sans-serif;text-align:center;margin:24px}svg{width:60mm;height:60mm}h1{font-size:18px;margin:8px 0}p{margin:2px 0;font-size:13px}</style><h1>${esc(a.name)}</h1>${qrSvg(qr, 227)}${lines.slice(1).map(l => `<p>${esc(l[0])}: ${esc(l[1])}</p>`).join('')}<script>onload=function(){print()}<\/script>`);
+        w.document.close();
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Export for a chosen period: audit CSV and transaction backup        */
+  /* ------------------------------------------------------------------ */
+  function periodPresets() {
+    const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+    return [
+      ['This month', toISO(new Date(y, m, 1)), toISO(new Date(y, m + 1, 0))],
+      ['Last month', toISO(new Date(y, m - 1, 1)), toISO(new Date(y, m, 0))],
+      ['This year', y + '-01-01', y + '-12-31'],
+      ['Last year', (y - 1) + '-01-01', (y - 1) + '-12-31'],
+      ['Last 12 months', addDays(todayISO(), -364), todayISO()]
+    ];
+  }
+
+  const inRange = (d, f, t) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= f && d <= t;
+
+  function periodData(f, t) {
+    return {
+      expenses: db.expenses.filter(x => inRange(x.date, f, t)),
+      splits: db.splits.filter(x => inRange(x.date, f, t)),
+      paid: db.renewals.flatMap(r => (r.history || []).filter(h => inRange(h.date, f, t)).map(h => ({ r, h }))),
+      bought: db.assets.filter(a => inRange(a.purchaseDate, f, t)),
+      serviced: db.assets.flatMap(a => (a.maintenanceHistory || []).filter(h => inRange(h.date, f, t)).map(h => ({ a, h })))
+    };
+  }
+
+  function buildAudit(f, t) {
+    const d = periodData(f, t), amt = v => (Number(v) || 0).toFixed(2);
+    const rows = [];
+    d.expenses.forEach(x => rows.push([x.date, tr('Spending'), x.note || '', tr(catOf(x).en), amt(x.amount), walletName(wOf(x)), x.split ? tr('Your share of a split bill') : '']));
+    d.paid.forEach(p => rows.push([p.h.date, tr('Bill paid'), p.r.title, tr(renewKind(p.r)), amt(p.h.amount), '', '']));
+    d.bought.forEach(a => rows.push([a.purchaseDate, tr('Item purchased'), a.name, a.category ? tr(a.category) : '', (a.price === '' || a.price == null) ? '' : amt(a.price), '', a.holder ? tr('Held by') + ': ' + a.holder : '']));
+    d.serviced.forEach(p => rows.push([p.h.date, tr('Service'), p.a.name, '', '', '', p.h.note || '']));
+    d.splits.forEach(b => rows.push([b.date, tr('Split bill (total)'), b.title || '', tr(catOf(b).en), amt(b.total), b.payer || tr('Me'), openDebts(b).length ? tr('Not settled') : tr('Settled')]));
+    rows.sort((p, q) => String(p[0]).localeCompare(String(q[0])) || String(p[1]).localeCompare(String(q[1])));
+    const sum = (list, fn) => list.reduce((s, x) => s + (Number(fn(x)) || 0), 0);
+    const head = [tr('Date'), tr('Type'), tr('Description'), tr('Category / detail'), tr('Amount') + ' (' + CURRENCY + ')', tr('Wallet / payer'), tr('Status / note')];
+    const out = [[tr('Stowhive audit export')], [tr('Period'), f + ' - ' + t], [tr('Generated'), todayISO()], [], head].concat(rows, [[],
+      [tr('Total spending'), '', '', '', amt(sum(d.expenses, x => x.amount))],
+      [tr('Total bills paid'), '', '', '', amt(sum(d.paid, x => x.h.amount))],
+      [tr('Total items purchased'), '', '', '', amt(sum(d.bought, a => a.price))],
+      [],
+      [tr('Split bill totals are listed for reference and are not added to the totals. Your own share is already in Spending.')]]);
+    return '\ufeff' + out.map(r => r.map(csvCell).join(',')).join('\r\n');
+  }
+
+  function openPeriodExport() {
+    const pre = periodPresets();
+    openModal(tr('Export for a period'), `<form id="per-form" class="note-form" autocomplete="off">
+        <p class="card-sub">${esc(tr('Choose the dates. The audit file lists spending, bills paid, items bought and services in that period.'))}</p>
+        <div class="ct-picks">${pre.map((p, i) => `<button type="button" class="btn small ghost" data-pre="${i}">${esc(tr(p[0]))}</button>`).join('')}</div>
+        <div class="row2">${fInput('From', 'from', 'date', pre[0][1], 'required')}${fInput('To', 'to', 'date', pre[0][2], 'required')}</div>
+        <p id="per-sum" class="panel-note"></p>
+        <div class="card-actions">
+          <button type="button" class="btn primary" data-per="audit">${esc(tr('Audit export (CSV)'))}</button>
+          <button type="button" class="btn ghost" data-per="backup">${esc(tr('Transaction backup (JSON)'))}</button>
+        </div>
+      </form>`, root => {
+      const form = $('#per-form', root), f = form.elements, sum = $('#per-sum', root);
+      const upd = () => {
+        if (!f.from.value || !f.to.value || f.from.value > f.to.value) { sum.textContent = ''; return; }
+        const d = periodData(f.from.value, f.to.value);
+        sum.textContent = tr('{a} spending \u00b7 {b} bills paid \u00b7 {c} items bought \u00b7 {d} split bills', { a: d.expenses.length, b: d.paid.length, c: d.bought.length, d: d.splits.length });
+      };
+      form.addEventListener('submit', e => e.preventDefault());
+      form.addEventListener('input', upd);
+      form.addEventListener('click', e => {
+        const p = e.target.closest('[data-pre]'), g = e.target.closest('[data-per]');
+        if (p) { const x = pre[Number(p.dataset.pre)]; f.from.value = x[1]; f.to.value = x[2]; upd(); return; }
+        if (!g) return;
+        const from = f.from.value, to = f.to.value;
+        if (!from || !to || from > to) { toast('The start date must be before the end date'); return; }
+        if (g.dataset.per === 'audit') {
+          downloadFile(`stowhive-audit-${from}_to_${to}.csv`, buildAudit(from, to), 'text/csv;charset=utf-8');
+          toast('CSV downloaded');
+        } else {
+          const d = periodData(from, to);
+          const out = { app: 'Stowhive', partial: { kind: 'transactions', from, to }, exportedAt: new Date().toISOString(), expenses: d.expenses.filter(x => !x.split), splits: d.splits };
+          downloadFile(`stowhive-transactions-${from}_to_${to}.json`, JSON.stringify(out, null, 2), 'application/json');
+          toast('Backup downloaded');
+        }
+      });
+      upd();
+    });
+  }
+
+  // A period backup only adds records that are missing; it never replaces the data already on this device.
+  async function importPeriod(pj) {
+    const exp = (Array.isArray(pj.expenses) ? pj.expenses : []).filter(x => x && typeof x.id === 'string' && !x.split && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && Number(x.amount) > 0);
+    const spl = Store.normalize({ splits: pj.splits }).splits;
+    const haveE = new Set(db.expenses.map(x => x.id)), haveS = new Set(db.splits.map(x => x.id));
+    const addE = exp.filter(x => !haveE.has(x.id)), addS = spl.filter(x => !haveS.has(x.id));
+    if (!addE.length && !addS.length) { toast('Nothing new in this file. Everything is already here.'); return; }
+    const p = pj.partial || {};
+    const ok = await confirmDialog({
+      title: 'Add this period backup?',
+      message: tr('Add {a} spending entries and {b} split bills from {from} to {to}? Your other data is not changed.', { a: addE.length, b: addS.length, from: String(p.from || '?'), to: String(p.to || '?') }),
+      confirmLabel: 'Add'
+    });
+    if (!ok) return;
+    if (commit(() => { addE.forEach(x => db.expenses.push({ ...x })); addS.forEach(b => { db.splits.push(b); syncSplitExp(b); }); })) {
+      closeModal();
+      renderAll();
+      toast('Period backup added');
+    }
+  }
+
+
+  /* ------------------------------------------------------------------ */
   /* Daily Work: things to check often. "Check now" logs the time.       */
   /* ------------------------------------------------------------------ */
   // Passwords are kept in their own key on this device only. They are never part of db,
@@ -3540,6 +3913,7 @@
     renderHome();
     renderDaily();
     renderNotes();
+    renderContacts();
     renderWork();
     renderBudget();
     renderHelp();
@@ -3549,7 +3923,7 @@
   }
 
   // Same top-to-bottom order as the sidebar / bottom bar, so "down" always slides left and "up" always slides right.
-  const TAB_ORDER = ['home', 'notes', 'renewals', 'work', 'assets', 'budget', 'team'];
+  const TAB_ORDER = ['home', 'notes', 'renewals', 'work', 'assets', 'budget', 'contacts', 'team'];
   const TODAY_GROUP = ['home'];
   function updateFabLabel() {
     const rl = { subscription: 'Add Subscription', document: 'Add Renewal', paylater: 'Add PayLater' };
@@ -3561,7 +3935,7 @@
   function switchTab(tab) {
     // Routine used to be its own tab; it is now the lower part of Today, so old links land there.
     if (tab === 'daily') tab = 'home';
-    if (['notes', 'renewals', 'assets', 'budget', 'work', 'team'].includes(tab) && !featOn(tab)) { setFeat(tab, true); applyFeatures(); }
+    if (['notes', 'renewals', 'assets', 'budget', 'work', 'contacts', 'team'].includes(tab) && !featOn(tab)) { setFeat(tab, true); applyFeatures(); }
     if (tab !== ui.tab) {
       // One rule for every page: the direction follows the real position of the buttons in the sidebar / bottom bar
       // (only the pages that are switched on), so going down always slides left and going up always slides right.
@@ -3581,8 +3955,150 @@
     if (moreBtn) moreBtn.classList.toggle('active', ['assets', 'budget'].includes(tab));
     updateFabLabel();
     // Home and Daily Budget already have their own add buttons on the page.
-    $('.fab-wrap').style.display = (tab === 'home' || tab === 'budget' || tab === 'work' || tab === 'notes' || tab === 'team') ? 'none' : '';
+    $('.fab-wrap').style.display = (tab === 'home' || tab === 'budget' || tab === 'work' || tab === 'notes' || tab === 'contacts' || tab === 'team') ? 'none' : '';
     window.scrollTo({ top: 0 });
+  }
+
+
+  /* ------------------------------------------------------------------ */
+  /* Desktop notifications (pop-ups while Stowhive is open in a tab)      */
+  /* ------------------------------------------------------------------ */
+  const NOTIF_KEY = 'stowhive.notif', NOTIF_SENT = 'stowhive.notif.sent', NOTIF_CFG = 'stowhive.notif.cfg', NOTIF_LATE_MIN = 180;
+  // What the user can control (all saved on this device): which kinds pop up, how early, and at what time of day.
+  const NC_DEF = { sch: true, lead: 0, digest: true, at: '09:00', bills: true, fu: true, todos: true, sch0: true, team: true, teamMine: false, teamOff: [0], wk: false };
+  const ncfg = () => { let o = {}; try { o = JSON.parse(lsGet(NOTIF_CFG) || '{}') || {}; } catch (e) { /* ignore */ } return Object.assign({}, NC_DEF, o); };
+  const ncSet = (k, v) => { const c = ncfg(); c[k] = v; lsSet(NOTIF_CFG, JSON.stringify(c)); };
+  const ncMin = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : 540; };
+  const notifSupported = () => 'Notification' in window;
+  const notifOn = () => notifSupported() && lsGet(NOTIF_KEY) === '1' && Notification.permission === 'granted';
+  const notifSentMap = () => { try { return JSON.parse(lsGet(NOTIF_SENT) || '{}') || {}; } catch (e) { return {}; } };
+  const notifSeen = key => notifSentMap()[key] === todayISO();
+  function notifMark(key) {
+    const m = notifSentMap(), t = todayISO();
+    m[key] = t;
+    Object.keys(m).forEach(k => { if (m[k] !== t) delete m[k]; });
+    lsSet(NOTIF_SENT, JSON.stringify(m));
+  }
+  function notifOnce(key) { if (notifSeen(key)) return false; notifMark(key); return true; }
+  function notifForget(keys) { const m = notifSentMap(); keys.forEach(k => { delete m[k]; }); lsSet(NOTIF_SENT, JSON.stringify(m)); }
+  function notifyNow(title, body, tag, tab) {
+    if (notifOn()) {
+      try {
+        const link = document.querySelector('link[rel="icon"]');
+        const n = new Notification(title, { body, tag: tag || undefined, icon: link ? link.href : undefined });
+        n.onclick = () => { try { window.focus(); n.close(); } catch (e) { /* ignore */ } if (tab) { closeModal(); switchTab(tab); } };
+      } catch (e) { /* ignore */ }
+    }
+    if (!document.hidden) toast(title + (body ? ': ' + body : ''));
+  }
+  let teamTry = 0;
+  function notifCheck() {
+    if (!notifOn()) return;
+    const c = ncfg(), t = todayISO(), now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+    const workday = !c.wk || (now.getDay() >= 1 && now.getDay() <= 5);
+    // 1) Schedule items with a time: pop up at the time (or a few minutes earlier, as chosen).
+    if (c.sch) {
+      schOn(t).filter(x => x.time && /^\d{1,2}:\d{2}$/.test(x.time) && !schDone(x, t)).forEach(x => {
+        const at = ncMin(x.time);
+        if (nowMin >= at - c.lead && nowMin - at <= NOTIF_LATE_MIN && notifOnce('sch-' + x.id)) {
+          notifyNow(x.title, (c.lead ? tr('In {n} min', { n: c.lead }) + ' \u00b7 ' : '') + x.time, 'sch-' + x.id + t, 'home');
+        }
+      });
+    }
+    // 2) The daily summary at the time the user picked.
+    if (c.digest && workday && nowMin >= ncMin(c.at) && notifOnce('digest')) {
+      const parts = [];
+      let tab = 'home';
+      if (c.bills) {
+        const bills = db.renewals.filter(r => r.status === 'active' && r.nextDueDate && daysUntil(r.nextDueDate) <= Number(r.remindDaysBefore || 0));
+        if (bills.length) { tab = 'renewals'; parts.push(tr('{n} bill(s) due soon', { n: bills.length }) + ': ' + bills.slice(0, 3).map(r => r.title).join(', ') + (bills.length > 3 ? '...' : '')); }
+      }
+      if (c.fu) { const n = (db.contacts || []).filter(x => x.followUp && daysUntil(x.followUp) <= 0).length; if (n) parts.push(tr('{n} follow-up(s) due', { n })); }
+      if (c.sch0) { const n = schOn(t).filter(x => !x.time && !schDone(x, t)).length; if (n) parts.push(tr('{n} task(s) today', { n })); }
+      if (c.todos) { const n = db.todos.filter(x => !x.done).length; if (n) parts.push(tr('{n} to-do(s) open', { n })); }
+      if (parts.length) notifyNow(tr('Today in Stowhive'), parts.join('\n'), 'digest' + t, tab);
+    }
+    // 3) Team cards whose date falls on the chosen days (needs the online account; checked again every few minutes until it is ready).
+    if (c.team && workday && nowMin >= ncMin(c.at) && !notifSeen('team') && window.SHTeam && Date.now() - teamTry > 5 * 60 * 1000) {
+      teamTry = Date.now();
+      window.SHTeam.dueItems(c.teamOff.length ? c.teamOff : [0]).then(list => {
+        if (!list || notifSeen('team')) return;
+        notifMark('team');
+        const mine = c.teamMine ? list.filter(x => x.mine) : list;
+        if (!mine.length) return;
+        const line = x => (x.key ? x.key + ' ' : '') + x.title + ' (' + x.group + ')' + (x.off ? ' \u00b7 ' + tr('Due in {n} day(s)', { n: x.off }) : '');
+        notifyNow(tr('Team deadlines'), mine.slice(0, 3).map(line).join('\n') + (mine.length > 3 ? '\n+' + (mine.length - 3) : ''), 'team' + t, 'team');
+      }).catch(() => { /* try again later */ });
+    }
+  }
+  function notifStart() {
+    setInterval(notifCheck, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) notifCheck(); });
+    setTimeout(notifCheck, 4000);
+  }
+  function notifSettingHtml() {
+    const sup = notifSupported(), denied = sup && Notification.permission === 'denied', on = notifOn();
+    const note = !sup ? tr('This browser does not support notifications.')
+      : denied ? tr('Notifications are blocked. Allow them in your browser site settings.')
+      : tr('Pop up reminders on this device while Stowhive is open in a browser tab.');
+    return `<h5 class="set-sub">${esc(tr('Notifications'))}</h5>
+      <p class="card-sub">${esc(note)}</p>
+      <div class="set-chips"><button type="button" class="set-chip ${on ? 'on' : ''}" data-action="notif-toggle" aria-pressed="${on}"${sup && !denied ? '' : ' disabled'}>${IC('bell')}<span>${esc(tr('Desktop notifications'))}</span></button></div>
+      ${on ? `<div class="card-actions"><button type="button" class="btn small ghost" data-action="notif-open">${esc(tr('Notification settings'))}</button><button type="button" class="btn small ghost" data-action="notif-test">${esc(tr('Send a test'))}</button></div>` : ''}`;
+  }
+  // The control sheet: every switch saves at once.
+  function ncHtml() {
+    const c = ncfg();
+    const chip = (on, attrs, label) => `<button type="button" class="set-chip ${on ? 'on' : ''}" ${attrs} aria-pressed="${on}"><span>${esc(label)}</span></button>`;
+    const leads = [[0, tr('On time')], [5, tr('{n} min before', { n: 5 })], [10, tr('{n} min before', { n: 10 })], [30, tr('{n} min before', { n: 30 })], [60, tr('1 hour before')]];
+    const offs = [[0, tr('On the day')], [1, tr('1 day before')], [2, tr('2 days before')]];
+    return `
+      <h5 class="set-sub">${esc(tr('Schedule items with a time'))}</h5>
+      <div class="set-chips">${chip(c.sch, 'data-nc="sch"', tr('Remind me'))}</div>
+      ${c.sch ? `<div class="set-chips">${leads.map(l => chip(c.lead === l[0], `data-nc="lead" data-v="${l[0]}"`, l[1])).join('')}</div>` : ''}
+      <h5 class="set-sub">${esc(tr('Daily summary'))}</h5>
+      <div class="set-chips">${chip(c.digest, 'data-nc="digest"', tr('Remind me'))}</div>
+      ${c.digest ? `<label class="field"><span>${esc(tr('Summary time'))}</span><input type="time" name="at" value="${esc(c.at)}"></label>
+        <p class="card-sub">${esc(tr('Include in the summary'))}</p>
+        <div class="set-chips">${chip(c.bills, 'data-nc="inc" data-k="bills"', tr('Bills & IDs'))}${chip(c.fu, 'data-nc="inc" data-k="fu"', tr('Follow-ups'))}${chip(c.todos, 'data-nc="inc" data-k="todos"', tr('To-dos'))}${chip(c.sch0, 'data-nc="inc" data-k="sch0"', tr('Tasks without a time'))}</div>` : ''}
+      <h5 class="set-sub">${esc(tr('Team deadlines'))}</h5>
+      <div class="set-chips">${chip(c.team, 'data-nc="team"', tr('Remind me'))}</div>
+      ${c.team ? `<div class="set-chips">${offs.map(o => chip(c.teamOff.includes(o[0]), `data-nc="toff" data-v="${o[0]}"`, o[1])).join('')}</div>
+        <div class="set-chips">${chip(!c.teamMine, 'data-nc="tscope" data-v="all"', tr('All cards'))}${chip(c.teamMine, 'data-nc="tscope" data-v="mine"', tr('Only cards I added'))}</div>
+        <p class="card-sub">${esc(tr('Uses the same time as the daily summary. Needs your online account.'))}</p>` : ''}
+      <h5 class="set-sub">${esc(tr('Days'))}</h5>
+      <div class="set-chips">${chip(!c.wk, 'data-nc="wk" data-v="0"', tr('Every day'))}${chip(c.wk, 'data-nc="wk" data-v="1"', tr('Weekdays only'))}</div>
+      <p class="card-sub">${esc(tr('Weekdays only applies to the summary and team deadlines.'))}</p>
+      <div class="card-actions"><button type="button" class="btn small ghost" data-action="notif-test">${esc(tr('Send a test'))}</button></div>`;
+  }
+  function openNotifSheet() {
+    openModal(tr('Notification settings'), '<div id="nc-box">' + ncHtml() + '</div>', root => {
+      const box = $('#nc-box', root);
+      const redraw = () => { box.innerHTML = ncHtml(); };
+      box.addEventListener('click', e => {
+        const b = e.target.closest('[data-nc]');
+        if (!b) return;
+        const c = ncfg(), k = b.dataset.nc, v = b.dataset.v;
+        if (k === 'sch' || k === 'digest' || k === 'team') ncSet(k, !c[k]);
+        else if (k === 'lead') ncSet('lead', Number(v));
+        else if (k === 'inc') ncSet(b.dataset.k, !c[b.dataset.k]);
+        else if (k === 'toff') {
+          const n = Number(v), cur = c.teamOff.slice();
+          const next = cur.includes(n) ? cur.filter(x => x !== n) : cur.concat(n).sort();
+          if (next.length) ncSet('teamOff', next);
+        } else if (k === 'tscope') ncSet('teamMine', v === 'mine');
+        else if (k === 'wk') ncSet('wk', v === '1');
+        redraw();
+      });
+      box.addEventListener('change', e => {
+        if (e.target.name === 'at' && /^\d{1,2}:\d{2}$/.test(e.target.value)) {
+          ncSet('at', e.target.value);
+          notifForget(['digest', 'team']); // a new time means today's summary may fire again
+          teamTry = 0;
+          notifCheck();
+        }
+      });
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -3604,6 +4120,18 @@
       ui.homeDirty = true;
       accTabKey = 'set'; openAccount();
     },
+    'notif-toggle': () => {
+      if (!notifSupported() || Notification.permission === 'denied') { accTabKey = 'set'; openAccount(); return; }
+      if (lsGet(NOTIF_KEY) === '1' && Notification.permission === 'granted') {
+        lsSet(NOTIF_KEY, '0'); toast('Notifications off'); accTabKey = 'set'; openAccount(); return;
+      }
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') { lsSet(NOTIF_KEY, '1'); notifyNow(tr('Notifications on'), tr('It works. Reminders will pop up like this.'), 'test', ''); }
+        accTabKey = 'set'; openAccount();
+      });
+    },
+    'notif-open': () => { closeModal(); openNotifSheet(); },
+    'notif-test': () => notifyNow(tr('Test notification'), tr('It works. Reminders will pop up like this.'), 'test' + Date.now(), ''),
     'set-help-chip': () => {
       lsSet(HELP_SHOW_KEY, helpShown() ? '0' : '1');
       renderHelp();
@@ -3652,6 +4180,22 @@
       clearTimeout(span._t); span._t = setTimeout(mask, 10000); // hides itself again after 10 seconds
     },
     'note-new': () => openNote(),
+    'contact-new': () => openContact(),
+    'contact-edit': el => openContact(el.dataset.id),
+    'contact-scan': () => { const f = $('#contact-file'); if (f) f.click(); },
+    'contact-done': el => {
+      const c = db.contacts.find(x => x.id === el.dataset.id);
+      if (!c) return;
+      const before = c.followUp;
+      if (commit(() => { c.followedAt = todayISO(); c.followUp = ''; })) {
+        renderContacts(); renderHome();
+        toast('Marked as followed up', { actionLabel: tr('Undo'), ms: 6000, onAction: () => {
+          const cc = db.contacts.find(x => x.id === c.id);
+          if (cc && commit(() => { cc.followUp = before; delete cc.followedAt; })) { renderContacts(); renderHome(); }
+        } });
+      }
+    },
+    'asset-qr': el => openAssetQR(el.dataset.id),
     'note-tpl': el => {
       const s = NOTE_STARTERS.find(x => x.k === el.dataset.k);
       openNote(null, s ? { title: tr(s.title), body: s.body() } : null);
@@ -3961,12 +4505,8 @@
       accTabKey = el.dataset.pane;
       $$('.acc-tabs button, .acc-pane').forEach(n => n.classList.toggle('on', n.dataset.pane === accTabKey));
     },
-    'toggle-theme': () => {
-      const name = THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length];
-      try { localStorage.setItem(THEME_KEY, name); } catch (e) { /* ignore */ }
-      applyTheme(name);
-      renderAll();
-    },
+    'toggle-theme': () => openThemePicker(),
+
 
     'close-modal': () => closeModal(),
     backdrop: (el, e) => { if (e.target === el && !el.dataset.lock) closeModal(); }
@@ -4219,13 +4759,57 @@
   /* Theme (light / dark)                                                */
   /* ------------------------------------------------------------------ */
   const THEME_KEY = 'stowhive.theme';
-  const THEMES = ['light', 'forest', 'dark'];
+  const THEMES = ['light', 'dark', 'honey', 'sand', 'lavender', 'ocean'];
   const curTheme = () => { const t = document.documentElement.dataset.theme; return THEMES.includes(t) ? t : 'light'; };
-  // The button shows what a tap switches to: light -> forest -> dark -> light.
-  const THEME_NEXT = { light: ['leaf', 'Forest mode'], forest: ['moon', 'Dark mode'], dark: ['sun', 'Light mode'] };
-  const THEME_COLOR = { light: '#115e59', forest: '#2f5d3a', dark: '#0b3f3b' };
+  const THEME_COLOR = { light: '#115e59', dark: '#0b3f3b', honey: '#c2456f', sand: '#8a5a36', lavender: '#6140b8', ocean: '#1a64a8' };
+  // name, preview gradient (header colours), preview strip (page colour)
+  const THEME_INFO = {
+    light: ['Default \u00b7 green', 'linear-gradient(160deg,#0f766e,#14b8a6)', '#f4f8f7'],
+    dark: ['Default \u00b7 night green', 'linear-gradient(160deg,#0b3f3b,#14948a)', '#172a2b'],
+    honey: ['Sakura', 'linear-gradient(160deg,#9c2f58,#e97ca1)', '#fff1f5'],
+    sand: ['Sand', 'linear-gradient(160deg,#4a2e18,#a97c50)', '#fbf7f0'],
+    lavender: ['Lavender', 'linear-gradient(160deg,#2f1b6b,#7a58cf)', '#efe9f9'],
+    ocean: ['Ocean', 'linear-gradient(160deg,#082f55,#2479bd)', '#e9f1f8']
+  };
+  const PALETTE_IC = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.4-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></svg>';
+  // One atomic switch under a veil: the page fades into a flat wash, the theme changes while nothing is visible,
+  // then the wash fades into the new look. Everything changes at the same moment and it works in every browser.
+  let themeBusy = false;
+  const pageBg = () => (getComputedStyle(document.documentElement).getPropertyValue('--bg') || '').trim() || '#ffffff';
+  async function changeTheme(name) {
+    if (themeBusy) return;
+    try { localStorage.setItem(THEME_KEY, name); } catch (e) { /* ignore */ }
+    const apply = () => { closeModal(); applyTheme(name); renderHome(); }; // colours come from CSS; only the greeting line needs a redraw
+    if (name === curTheme() || !document.body.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
+    themeBusy = true;
+    const veil = document.createElement('div');
+    const from = pageBg();
+    veil.style.cssText = 'position:fixed;inset:0;z-index:99999;pointer-events:none;opacity:0;background:' + from;
+    document.body.appendChild(veil);
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    try {
+      await veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 170, easing: 'ease-in', fill: 'forwards' }).finished;
+      apply();
+      await frame();
+      const to = pageBg();
+      await veil.animate([{ backgroundColor: from }, { backgroundColor: to }], { duration: 120, fill: 'forwards' }).finished;
+      await veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 340, easing: 'ease-out', fill: 'forwards' }).finished;
+    } catch (e) { /* ignore */ }
+    veil.remove();
+    themeBusy = false;
+  }
+  function openThemePicker() {
+    const cur = curTheme();
+    const opt = k => `<button type="button" class="th-opt ${cur === k ? 'on' : ''}" data-theme-pick="${k}" aria-pressed="${cur === k}"><span class="th-sw" style="background:${THEME_INFO[k][1]}"><i style="background:${THEME_INFO[k][2]}"></i></span><b>${esc(tr(THEME_INFO[k][0]))}</b></button>`;
+    openModal(tr('Theme'), `<div class="th-h">${esc(tr('Default themes'))}</div><div class="th-grid">${opt('light')}${opt('dark')}</div><div class="th-h">${esc(tr('Optional themes'))}</div><div class="th-grid">${opt('honey')}${opt('sand')}${opt('lavender')}${opt('ocean')}</div>`, root => {
+      root.addEventListener('click', e => {
+        const b = e.target.closest('[data-theme-pick]'); if (!b) return;
+        changeTheme(b.dataset.themePick);
+      });
+    });
+  }
   // Tab icon and home-screen icon follow the theme (the hexagon logo, tinted).
-  const FAV_BG = { light: '#0f766e', forest: '#2f6b3a', dark: '#115e59' };
+  const FAV_BG = { light: '#0f766e', dark: '#115e59', honey: '#c2456f', sand: '#8a5a36', lavender: '#6140b8', ocean: '#1a64a8' };
   function favHref(bg) {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512"><rect width="100" height="100" rx="22" fill="' + bg + '"/>'
       + '<g transform="translate(50 50) scale(1.12) translate(-50 -50)" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">'
@@ -4258,8 +4842,7 @@
     if (!THEMES.includes(name)) name = 'light';
     document.documentElement.dataset.theme = name;
     const b = $('[data-action="toggle-theme"]');
-    const nx = THEME_NEXT[name];
-    if (b) { b.innerHTML = IC(nx[0]); b.title = tr(nx[1]); }
+    if (b) { b.innerHTML = PALETTE_IC; b.title = tr('Theme'); b.setAttribute('aria-label', tr('Theme')); }
     const m = $('meta[name="theme-color"]');
     if (m) m.content = THEME_COLOR[name];
     setThemeIcons(name);
@@ -4495,7 +5078,7 @@
 
   // Trash: deleted records wait here for 30 days (they sync like any other data).
   const TRASH_DAYS = 30;
-  const TRASH_KIND = { assets: 'Item', renewals: 'Bill or date', expenses: 'Spending', splits: 'Split bill', schedule: 'Schedule item', habits: 'Habit', todos: 'To-do', journal: 'Diary entry', notes: 'Note', work: 'Task' };
+  const TRASH_KIND = { assets: 'Item', renewals: 'Bill or date', expenses: 'Spending', splits: 'Split bill', schedule: 'Schedule item', habits: 'Habit', todos: 'To-do', journal: 'Diary entry', notes: 'Note', work: 'Task', contacts: 'Contact' };
   const recName = (coll, r) => String(r.title || r.name || r.text || (r.body ? String(r.body).split('\n')[0] : '') || r.note || (coll === 'expenses' ? money(r.amount) : '') || r.date || '').slice(0, 60);
   function purgeTrash() {
     const cut = Date.now() - TRASH_DAYS * DAY_MS;
@@ -4648,7 +5231,7 @@
   function greetingHtml() {
     const hr = new Date().getHours(), th = curTheme();
     const hi = hr < 5 ? 'Still up?' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-    const line = { light: 'Here is your hive today.', forest: 'A calm day in the grove.', dark: 'Quiet hours. Here is what is left.' }[th] || 'Here is your hive today.';
+    const line = { light: 'Here is your hive today.', honey: 'Soft petals, gentle day.', sand: 'A calm page for today.', lavender: 'Soft and quiet today.', ocean: 'Smooth sailing today.', dark: 'Quiet hours. Here is what is left.' }[th] || 'Here is your hive today.';
     return `<div class="home-greet"><div><b>${esc(tr(hi))}</b><small>${esc(tr(line))}</small></div><button type="button" class="btn small ghost" data-action="open-summary">${IC('doc')}${esc(tr('Summary'))}</button></div>`;
   }
   // Seven hexagons fill in one by one when today's list is finished: quiet, no confetti.
@@ -4732,7 +5315,35 @@
     checkNewDay();
     if (Cloud.user && Cloud.state !== 'sync') Cloud.pull();
   });
+  notifStart();
   updateAccountBtn();
   // Splash first, then the guide on the very first visit.
   runSplash(() => { if (!introSeen()) openIntro(false); });
+})();
+/* Phones: bottom bar = Home on the far left, Settings on the far right, the chosen pages in between */
+(function () {
+  const nav = document.querySelector('.bottom-nav');
+  if (!nav) return;
+  let busy = false, raf = 0;
+  const fix = () => {
+    raf = 0; busy = true;
+    const all = [...nav.querySelectorAll(':scope > .nav-btn')];
+    all.forEach(b => { b.style.order = ''; });
+    nav.style.gridTemplateColumns = '';
+    if (!matchMedia('(min-width: 900px)').matches) {
+      const vis = all.filter(b => b.style.display !== 'none' && getComputedStyle(b).display !== 'none');
+      const home = vis.find(b => b.dataset.tab === 'home'), set = vis.find(b => b.classList.contains('nav-set'));
+      const mid = vis.filter(b => b !== home && b !== set);
+      if (home) home.style.order = 0;
+      mid.forEach((b, i) => { b.style.order = i + 1; });
+      if (set) set.style.order = mid.length + 1;
+      if (vis.length <= 8) nav.style.gridTemplateColumns = `repeat(${vis.length}, minmax(0, 1fr))`;
+    }
+    setTimeout(() => { busy = false; }, 0);
+  };
+  const queue = () => { if (!busy && !raf) raf = requestAnimationFrame(fix); };
+  new MutationObserver(queue).observe(nav, { attributes: true, attributeFilter: ['style', 'class'], subtree: true, childList: true });
+  window.addEventListener('resize', queue);
+  window.addEventListener('load', queue);
+  queue();
 })();

@@ -934,3 +934,39 @@ body[data-tab="team"] .tm-top-title { display: block; }
 @media (min-width: 1000px) {
   .tm-calcols { grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr); }
 }
+
+/* Search box: soft rounded field with a search icon and a clear focus ring */
+input.srch-input {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 100%;
+  padding: 13px 16px 13px 46px; margin: 2px 0 10px;
+  border: 1.5px solid var(--field-line, var(--line)); border-radius: 14px; outline: none;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%230f766e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 16px 50% / 20px 20px;
+  color: var(--text); font: inherit; font-size: 16px;
+  transition: border-color .15s, box-shadow .15s;
+}
+input.srch-input::placeholder { color: var(--muted); opacity: .8; }
+input.srch-input:focus { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+input.srch-input::-webkit-search-cancel-button { cursor: pointer; }
+
+/* Settings button: phones only (the desktop sidebar has its own account button) */
+@media (min-width: 900px) { .nav-btn.nav-set { display: none; } }
+@media (max-width: 899px) { .nav-btn.nav-set::after { display: none; } }
+
+/* Phones, Team page: the page title must never push the header buttons off the screen */
+@media (max-width: 899px) {
+  body[data-tab="team"] .top-bar { min-width: 0; }
+  body[data-tab="team"] .top-right { flex: none; margin-left: auto; }
+  body[data-tab="team"] .tm-top-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; font-size: 16px; }
+}
+@media (max-width: 440px) {
+  body[data-tab="team"] .tm-top-title { display: none; }
+}
+
+/* Team page header: no summary cards underneath, so centre the title and the buttons in the bar */
+body[data-tab="team"] .top-bar { align-items: center; margin-bottom: 0; }
+body[data-tab="team"] .top { padding-bottom: 14px; }
+body[data-tab="team"] .tm-top-title { line-height: 1.2; }
+@media (min-width: 900px) {
+  body[data-tab="team"] .top { padding: 14px 24px; }
+  body[data-tab="team"] .top-bar { min-height: 42px; }
+}

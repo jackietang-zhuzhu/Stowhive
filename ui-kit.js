@@ -71,7 +71,7 @@
   var LEAF = '<g transform="translate(64 6) rotate(18)" style="color:var(--primary)"><path d="M0 18C0 7 7 0 18 0c0 11-7 18-18 18z" fill="var(--primary-mid)" stroke="currentColor" stroke-width="1.4"/><path d="M0 18L12 6" stroke="currentColor" stroke-width="1.2" fill="none"/></g>';
   var MOON = '<g transform="translate(64 6)" style="color:var(--primary)"><path d="M14 2a9 9 0 1 0 7 13 7.5 7.5 0 0 1-7-13z" fill="var(--primary-mid)" stroke="currentColor" stroke-width="1.4"/><circle cx="2" cy="6" r="1.1" fill="currentColor"/><circle cx="6" cy="21" r="1" fill="currentColor"/></g>';
   function art(n) {
-    var th = document.documentElement.dataset.theme, acc = th === 'forest' ? LEAF : th === 'dark' ? MOON : BEE;
+    var th = document.documentElement.dataset.theme, acc = BEE;
     return '<svg class="hv-art" viewBox="0 0 90 90" aria-hidden="true"><polygon points="45,12 73,28 73,62 45,78 17,62 17,28" fill="var(--primary-soft)" stroke="var(--primary-mid)" stroke-width="2"/>'
       + '<polygon points="45,22 64,33 64,57 45,68 26,57 26,33" fill="none" stroke="var(--primary-mid)" stroke-width="1.2" stroke-dasharray="3 3"/>'
       + '<g transform="translate(33 33) scale(1)" style="color:var(--primary)">' + ic(n).replace('class="ic"', 'class="ic" width="24" height="24"') + '</g>' + acc + '</svg>';

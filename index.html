@@ -7,10 +7,11 @@
   <title>Stowhive</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22%20width=%22512%22%20height=%22512%22%3E%3Crect%20width=%22100%22%20height=%22100%22%20rx=%2222%22%20fill=%22%230f766e%22/%3E%3Cg%20transform=%22translate(50%2050)%20scale(1.12)%20translate(-50%20-50)%22%20stroke=%22%23fff%22%20stroke-width=%223.5%22%20stroke-linejoin=%22round%22%3E%3Cpolygon%20fill=%22rgba(255,255,255,0.35)%22%20points=%2232.68,40%2050,50%2050,70%2032.68,80%2015.36,70%2015.36,50%22/%3E%3Cpolygon%20fill=%22rgba(255,255,255,0.35)%22%20points=%2267.32,40%2084.64,50%2084.64,70%2067.32,80%2050,70%2050,50%22/%3E%3Cpolygon%20fill=%22%23fff%22%20points=%2250,10%2067.32,20%2067.32,40%2050,50%2032.68,40%2032.68,20%22/%3E%3C/g%3E%3Cg%20transform=%22translate(50%2050)%20scale(1.12)%20translate(-50%20-50)%22%3E%3Cpath%20d=%22M41%2030%20L47%2036%20L59%2023%22%20fill=%22none%22%20stroke=%22%230f766e%22%20stroke-width=%225%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E">
   <script>try{var la=+localStorage.getItem('stowhive.lastActive')||0;if(sessionStorage.getItem('stowhive.alive')||(la&&Date.now()-la<30*60*1000))document.documentElement.classList.add('resume')}catch(e){}</script>
-  <script>try{var t=localStorage.getItem('stowhive.theme');document.documentElement.dataset.theme=(t==='forest'||t==='dark'||t==='light')?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+  <script>try{var t=localStorage.getItem('stowhive.theme');if(t==='forest')t='light';document.documentElement.dataset.theme=(t==='honey'||t==='sand'||t==='lavender'||t==='ocean'||t==='dark'||t==='light')?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="hive.css">
   <link rel="stylesheet" href="team.css">
+  <link rel="stylesheet" href="themes.css">
 </head>
 <body>
   <!-- Splash screen (removed by app.js; CSS also hides it after a few seconds as a safety net) -->
@@ -68,6 +69,11 @@
       <!-- Tab: Notes (memo) -->
       <section id="view-notes" class="view">
         <div id="notes"></div>
+      </section>
+
+      <!-- Tab: Contacts (name cards) -->
+      <section id="view-contacts" class="view">
+        <div id="contacts"></div>
       </section>
 
       <!-- Tab: Daily budget -->
@@ -129,12 +135,15 @@
       <button class="nav-btn nav-more-only" data-action="tab" data-tab="budget">
         <span class="nav-ico" data-ic="wallet"></span><span class="nl" data-i18n="Wallet">Wallet</span>
       </button>
+      <button class="nav-btn nav-more-only" data-action="tab" data-tab="contacts">
+        <span class="nav-ico" data-ic="id"></span><span class="nl" data-i18n="Contacts">Contacts</span>
+      </button>
       <button class="nav-btn nav-more-only" data-action="tab" data-tab="team">
         <span class="nav-ico" data-ic="users"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="nl" data-i18n="Team">Team</span>
       </button>
       <div id="nav-spaces" class="nav-spaces"></div>
-      <button class="nav-btn nav-more" data-action="more" data-i18n-aria="More" aria-label="More">
-        <span class="nav-ico" data-ic="more"></span><span class="nl" data-i18n="More">More</span>
+      <button class="nav-btn nav-set" data-action="more-settings" data-i18n-aria="Settings" aria-label="Settings">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="nl" data-i18n="Settings">Settings</span>
       </button>
       <button type="button" class="side-acct" data-action="account" data-i18n-aria="Account and settings" aria-label="Account and settings">
         <span class="sa-av" id="sa-av">?</span>

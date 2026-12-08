@@ -1945,3 +1945,16 @@ html.theme-instant, html.theme-instant *, html.theme-instant *::before, html.the
 .exp-form .exp-top .exp-add { flex: none; width: 54px; padding: 0; font-size: 28px; font-weight: 600; line-height: 1; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; }
 .exp-form input[name="note"] { grid-column: 1 / -1; order: 2; }
 .exp-form input[name="date"] { order: 3; }
+
+/* Contacts (name cards) and item QR label */
+.p-contacts .note-bar { flex-wrap: wrap; }
+.ct-list { display: grid; gap: 12px; margin-top: 12px; }
+@media (min-width: 900px) { .ct-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); } }
+.ct-card .card-sub { margin: 2px 0 6px; font-size: 13px; color: var(--muted); }
+.ct-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 12px; }
+.ct-links a.btn { text-decoration: none; }
+.ct-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.qr-box { display: grid; gap: 12px; justify-items: center; }
+.qr-img { background: #fff; border-radius: 12px; padding: 8px; min-width: 236px; min-height: 236px; display: flex; align-items: center; justify-content: center; color: #333; }
+.qr-img svg { display: block; max-width: 100%; height: auto; }
+.qr-info { width: 100%; }
